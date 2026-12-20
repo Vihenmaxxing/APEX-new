@@ -19,8 +19,8 @@
    Google OAuth secret in this file.
    ========================================== */
 window.APEX_CLOUD_CONFIG = {
-  supabaseUrl: "",
-  supabaseAnonKey: "",
+  supabaseUrl: "https://mziwvghgiapnxwolofxx.supabase.co",
+  supabaseAnonKey: "sb_publishable_btkKgvAXLTHFR8rmTKuEPw_l7d5XS2k",
   pyqDriveApiKey: "",
   /* {id} = Drive file id, {key} = pyqDriveApiKey */
   pyqDownloadUrl: "https://www.googleapis.com/drive/v3/files/{id}?alt=media&key={key}"
