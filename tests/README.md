@@ -1,0 +1,23 @@
+# APEX test suite
+
+```bash
+pip install playwright && playwright install chromium
+cd src && python3 -m http.server 8777 &
+python3 tests/suite.py
+```
+
+5.6 Part 1: `python3 tests/suite_56_part1.py` (113 checks, serves `src/` itself).
+
+5.6 Part 2 (needs PostgreSQL 16 and the PostgREST and Supabase Auth binaries; see `tests/cloud/stack.py`):
+`python3 tests/cloud/test_database.py` (65), `python3 tests/cloud/test_app_sync.py` (65), `python3 tests/cloud/test_admin.py` (8).
+
+5.6 Part 3: `python3 tests/cloud/test_progression.py` (51), `python3 tests/cloud/test_rewards_app.py` (51).
+
+5.6 Part 4: `python3 tests/suite_56_part4.py` (38).
+
+5.6 Part 5: `python3 tests/suite_56_part5.py` (41). Alarm logic on the JVM:
+`cd android-plugins/apex-alarm/test-jvm && javac -encoding UTF-8 -d out ../android/src/main/java/com/vihenmaxxing/apex/alarm/Alarm{Time,Math}.java AlarmLogicTest.java && java -cp out AlarmLogicTest` (31).
+
+Legacy 5.1 suite: 121 assertions in headless Chromium, timezone `Asia/Kolkata` so local-vs-UTC
+date bugs surface. Results and the list of what is **not** covered are in
+`docs/TEST-REPORT-5.1.md`.
