@@ -15,6 +15,8 @@ python3 tests/suite.py
 
 5.6 Part 4: `python3 tests/suite_56_part4.py` (38).
 
+5.6 hide-sidebar button: `python3 tests/suite_56_sidebar.py` (20, needs the server on port 8777 from the first block).
+
 5.6 Part 5: `python3 tests/suite_56_part5.py` (41). Alarm logic on the JVM:
 `cd android-plugins/apex-alarm/test-jvm && javac -encoding UTF-8 -d out ../android/src/main/java/com/vihenmaxxing/apex/alarm/Alarm{Time,Math}.java AlarmLogicTest.java && java -cp out AlarmLogicTest` (31).
 
