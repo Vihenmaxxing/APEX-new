@@ -1,0 +1,58 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install Capacitor
+        run: |
+          npm init -y
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+
+      - name: Install the APEX alarm plugin (local, in this repo)
+        run: npm install ./android-plugins/apex-alarm
+
+      - name: Create Android project
+        run: |
+          npx cap init "APEX" "com.vihenmaxxing.apex" --web-dir src
+          npx cap add android
+          npx cap sync android
+
+      - name: Check the alarm plugin is included
+        # Fails the build if Capacitor did not pick up the plugin, rather than
+        # quietly producing an APK without the alarm.
+        run: |
+          npx cap ls android | tee cap-plugins.txt
+          grep -q "apex-alarm" cap-plugins.txt
+          grep -q "apex-alarm" android/capacitor.settings.gradle
+
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: apex-android-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
