@@ -191,6 +191,31 @@ header::after { display: none; }
   .apex-nav-group { margin: 14px 12px 6px; font-size: 11.5px; color: var(--text-3); font-weight: 600 !important; }
   .apex-nav .apex-nav-more { display: none; }
   body { padding-left: calc(var(--sidebar-w) + 4%) !important; padding-right: 4% !important; }
+
+  /* Hide / show the sidebar. Hidden, it narrows to a rail of icons, so every
+     section is still one click away and the pages get the width back. */
+  .apex-nav { overflow-x: hidden; transition: width .22s var(--ease), padding .22s var(--ease); }
+  body { transition: padding-left .22s var(--ease); }
+  .apex-nav .apex-nav-toggle {
+    width: 40px; height: 40px; flex: 0 0 auto; padding: 0; justify-content: center;
+    margin: -16px 0 10px 2px; color: var(--text-3);
+  }
+  .apex-nav .apex-nav-toggle:hover { color: var(--text-1); }
+  .apex-nav .apex-nav-toggle svg { transition: transform .22s var(--ease); }
+  .apex-nav-item span { white-space: nowrap; }
+
+  html.apex-nav-collapsed { --sidebar-w: 68px; }
+  html.apex-nav-instant .apex-nav, html.apex-nav-instant body { transition: none !important; }
+  html.apex-nav-collapsed .apex-nav { padding-left: 10px; padding-right: 10px; }
+  html.apex-nav-collapsed .apex-nav .apex-nav-item { justify-content: center; gap: 0; padding: 10px 0; }
+  html.apex-nav-collapsed .apex-nav .apex-nav-toggle { width: 100%; margin-left: 0; }
+  html.apex-nav-collapsed .apex-nav .apex-nav-toggle svg { transform: scaleX(-1); }
+  /* the labels stay readable to screen readers */
+  html.apex-nav-collapsed .apex-nav .apex-nav-item span {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+  }
+  /* group names become thin dividers */
+  html.apex-nav-collapsed .apex-nav .apex-nav-group { height: 1px; margin: 10px 10px; overflow: hidden; font-size: 0; background: var(--hair); }
 }
 @media (max-width: 1099.98px) {
   .apex-nav {
@@ -200,7 +225,7 @@ header::after { display: none; }
     background: rgba(12, 15, 22, .82); backdrop-filter: saturate(160%) blur(20px); -webkit-backdrop-filter: saturate(160%) blur(20px);
     border-top: 1px solid var(--hair);
   }
-  .apex-nav-brand, .apex-nav-group, .apex-nav .apex-nav-wide { display: none; }
+  .apex-nav-brand, .apex-nav-group, .apex-nav .apex-nav-wide, .apex-nav .apex-nav-toggle { display: none; }
   .apex-nav .apex-nav-item { flex-direction: column; justify-content: center; gap: 3px; padding: 6px 2px; font-size: 10.5px; border-radius: 10px; text-align: center; }
   .apex-nav .apex-nav-item svg { width: 22px; height: 22px; flex-basis: auto; }
   .apex-nav .apex-nav-item[aria-current="page"] { background: transparent; color: rgb(var(--glow-a)); }

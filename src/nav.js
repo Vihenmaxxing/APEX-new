@@ -3,6 +3,7 @@
 
    * Marks the current page in the sidebar / tab bar (aria-current).
    * Runs the phone "More" sheet.
+   * Hides and shows the sidebar on wide screens (button and Ctrl+B).
    * Arranges Settings into sections:
        Account & sync · Appearance · Rewards · Quotes · Alarm · Data & backups · About
      The cards themselves are still built by the modules that own them
@@ -61,6 +62,53 @@
     if (more) more.addEventListener("click", openSheet);
     if (s) s.addEventListener("click", e => { if (e.target === s) closeSheet(); });
     document.addEventListener("keydown", e => { if (e.key === "Escape") closeSheet(); });
+  }
+
+  /* ---------- hide / show the sidebar (wide screens) ----------
+     The choice is kept on this device only (it is not synced or backed up).
+     Ctrl+B does the same as the button, except while typing in a box. */
+  const NAV_KEY = "apexSidebarCollapsed";
+  const root = document.documentElement;
+  const isCollapsed = () => root.classList.contains("apex-nav-collapsed");
+  function labelNav() {
+    const collapsed = isCollapsed();
+    const t = $("apexNavToggle");
+    if (t) {
+      const text = collapsed ? "Show sidebar" : "Hide sidebar";
+      t.setAttribute("aria-expanded", String(!collapsed));
+      t.setAttribute("aria-label", text);
+      t.title = text + " (Ctrl+B)";
+    }
+    /* With only icons showing, hovering one shows its name. */
+    document.querySelectorAll("#apexNav .apex-nav-item[data-nav]").forEach(el => {
+      const name = el.querySelector("span");
+      if (collapsed && name) el.title = name.textContent.trim(); else el.removeAttribute("title");
+    });
+  }
+  function setCollapsed(on) {
+    root.classList.toggle("apex-nav-collapsed", !!on);
+    try { if (on) localStorage.setItem(NAV_KEY, "1"); else localStorage.removeItem(NAV_KEY); } catch (e) {}
+    labelNav();
+  }
+  const toggleNav = () => setCollapsed(!isCollapsed());
+  function wireNavToggle() {
+    let saved = false;
+    try { saved = localStorage.getItem(NAV_KEY) === "1"; } catch (e) {}
+    if (saved) {
+      /* Restore without the slide animation when the app opens. */
+      root.classList.add("apex-nav-instant", "apex-nav-collapsed");
+      requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove("apex-nav-instant")));
+    }
+    labelNav();
+    const t = $("apexNavToggle");
+    if (t) t.addEventListener("click", toggleNav);
+    document.addEventListener("keydown", e => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key || "").toLowerCase() !== "b") return;
+      const el = e.target;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      if (!window.matchMedia("(min-width: 1100px)").matches) return;
+      e.preventDefault(); toggleNav();
+    });
   }
 
   /* ---------- Settings ---------- */
@@ -163,8 +211,9 @@
     wrapped.__nav = true; window.renderSettings = wrapped;
   }
 
+  wireNavToggle();
   hookSettings();
   wireSheet();
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", hookRouter); else hookRouter();
-  window.ApexNav = { setCurrent, openSheet, closeSheet, organizeSettings };
+  window.ApexNav = { setCurrent, openSheet, closeSheet, organizeSettings, setSidebarCollapsed: setCollapsed, toggleSidebar: toggleNav };
 })();
