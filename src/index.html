@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="en">
+ <head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width, initial-scale=1.0, viewport-fit=cover" name="viewport"/>
+  <meta content="#090d16" name="theme-color"/>
+  <title>
+   APEX v5.6 | Command Centre
+  </title>
+  <link href="style.css" rel="stylesheet"/>
+  <link href="mobile.css" rel="stylesheet"/>
+  <link href="modules.css" rel="stylesheet"/>
+  <link href="design.css" rel="stylesheet"/>
+  <link rel="manifest" href="manifest.webmanifest"/>
+  <link rel="apple-touch-icon" href="icons/apex-180.png"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+  <meta name="apple-mobile-web-app-title" content="APEX"/>
+  <meta name="description" content="APEX — study, fitness, habits and progression command centre."/>
+ </head>
+ <body>
+  <header>
+   <div>
+    <h1>
+     APEX
+    </h1>
+    <p>
+     Study command centre
+    </p>
+   </div>
+   <div class="header-right">
+    <button class="home-settings-btn header-credits" data-open-page="rewards" id="headerCredits" type="button" aria-label="Apex Rewards and the Apex Store">◆ Rewards</button>
+    <button class="home-settings-btn" data-open-page="settings" type="button" aria-label="Open settings">⚙ Settings</button>
+    <span class="version-tag">v5.6</span>
+    <div class="system-status" aria-live="polite">● On this device</div>
+   </div>
+  </header>
+  <nav class="apex-nav" id="apexNav" aria-label="Sections">
+    <div class="apex-nav-brand" aria-hidden="true">APEX</div>
+    <button class="apex-nav-item" data-open-page="home" data-nav="home" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></button>
+    <div class="apex-nav-group" aria-hidden="true">Track</div>
+    <button class="apex-nav-item" data-open-page="study" data-nav="study" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2z"/><path d="M22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8z"/></svg><span>Study</span></button>
+    <button class="apex-nav-item apex-nav-wide" data-open-page="tasks" data-nav="tasks" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8 12 3 3 5-6"/></svg><span>Tasks</span></button>
+    <button class="apex-nav-item apex-nav-wide" data-open-page="habits" data-nav="habits" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m17 2 3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="m7 22-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></svg><span>Habits</span></button>
+    <button class="apex-nav-item" data-open-page="fitness" data-nav="fitness" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>Fitness</span></button>
+    <button class="apex-nav-item apex-nav-wide" data-open-page="tests" data-nav="tests" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.5h6V4M9 11h6M9 15h4"/></svg><span>Tests</span></button>
+    <button class="apex-nav-item apex-nav-wide" data-open-page="finance" data-nav="finance" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18M16 15h2M6 6l9-3 1 3"/></svg><span>Finance</span></button>
+    <div class="apex-nav-group" aria-hidden="true">Plan and prepare</div>
+    <button class="apex-nav-item apex-nav-wide" data-open-page="specialdays" data-nav="specialdays" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M12 12.5l1.1 2.2 2.4.3-1.8 1.6.5 2.4-2.2-1.2-2.2 1.2.5-2.4-1.8-1.6 2.4-.3z"/></svg><span>Special days</span></button>
+    <button class="apex-nav-item apex-nav-wide" data-open-page="pyq" data-nav="pyq" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg><span>PYQs</span></button>
+    <div class="apex-nav-group" aria-hidden="true">You</div>
+    <button class="apex-nav-item" data-open-page="rewards" data-nav="rewards" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12l4 6-10 12L2 9z"/><path d="M2 9h20M12 21 8 9l4-6 4 6z"/></svg><span>Rewards</span></button>
+    <button class="apex-nav-item apex-nav-wide" data-open-page="progression" data-nav="progression" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg><span>Progress</span></button>
+    <button class="apex-nav-item apex-nav-wide" data-open-page="settings" data-nav="settings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg><span>Settings</span></button>
+    <button class="apex-nav-item apex-nav-more" id="apexNavMore" type="button" aria-haspopup="dialog" aria-controls="apexSheet"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg><span>More</span></button>
+  </nav>
+  <div class="apex-sheet" id="apexSheet" role="dialog" aria-modal="true" aria-label="More sections" hidden>
+   <div class="apex-sheet-panel">
+    <div class="apex-sheet-grip" aria-hidden="true"></div>
+      <button class="apex-nav-item" data-open-page="tasks" data-nav="tasks" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8 12 3 3 5-6"/></svg><span>Tasks</span></button>
+      <button class="apex-nav-item" data-open-page="habits" data-nav="habits" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m17 2 3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="m7 22-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></svg><span>Habits</span></button>
+      <button class="apex-nav-item" data-open-page="tests" data-nav="tests" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.5h6V4M9 11h6M9 15h4"/></svg><span>Tests</span></button>
+      <button class="apex-nav-item" data-open-page="finance" data-nav="finance" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18M16 15h2M6 6l9-3 1 3"/></svg><span>Finance</span></button>
+      <button class="apex-nav-item" data-open-page="specialdays" data-nav="specialdays" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M12 12.5l1.1 2.2 2.4.3-1.8 1.6.5 2.4-2.2-1.2-2.2 1.2.5-2.4-1.8-1.6 2.4-.3z"/></svg><span>Special days</span></button>
+      <button class="apex-nav-item" data-open-page="pyq" data-nav="pyq" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg><span>PYQs</span></button>
+      <button class="apex-nav-item" data-open-page="progression" data-nav="progression" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg><span>Progress</span></button>
+      <button class="apex-nav-item" data-open-page="settings" data-nav="settings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg><span>Settings</span></button>
+   </div>
+  </div>
+  <main>
+
+   <section class="page-view active-page" data-page-section="home" id="homePage">
+    <div class="home-top">
+<div class="home-intro">
+     <h2>
+      Welcome back.
+     </h2>
+     <p class="subtitle">
+      Choose your next move.
+     </p>
+     <p class="home-next" id="homeNext" hidden></p>
+    </div>
+<button class="watch-slot empty" id="watchSlot" type="button" aria-label="Add a watch dial"></button>
+</div>
+    <section aria-label="Your progression" class="card xp-strip" id="xpHomeStrip"></section>
+    <section aria-label="Daily quote" class="quote-card card">
+     <div class="quote-topline">
+      <h3>
+       Daily briefing
+      </h3>
+      <span id="quoteDate">
+      </span>
+     </div>
+     <blockquote id="dailyQuote">
+      Loading today's quote…
+     </blockquote>
+     <p class="quote-author" id="quoteAuthor">
+      APEX quotes
+     </p>
+     <div class="quote-controls">
+      <button class="secondary quote-manage" data-open-page="settings" data-settings-section="quotes" type="button">Manage quotes</button>
+      <span id="quoteMessage" role="status">
+       One quote. One day. Add, edit or remove quotes in Settings.
+      </span>
+     </div>
+    </section>
+    <div class="module-grid">
+     <button class="module-button module-blue" data-open-page="study" type="button">
+      <span aria-hidden="true" class="module-icon">
+       ▤
+      </span>
+      <span class="module-copy">
+       <strong>
+        Study
+       </strong>
+       <small>
+        Study logger and analytics
+       </small>
+      </span>
+      <span aria-hidden="true" class="module-arrow">
+       ↗
+      </span>
+     </button>
+     
+     <button class="module-button module-cyan" data-open-page="fitness" type="button">
+      <span aria-hidden="true" class="module-icon">⌁</span>
+      <span class="module-copy"><strong>Fitness</strong><small>Strength, endurance, football and sports</small></span>
+      <span aria-hidden="true" class="module-arrow">↗</span>
+     </button>
+     <button class="module-button module-purple" data-open-page="specialdays" type="button">
+      <span aria-hidden="true" class="module-icon">✦</span>
+      <span class="module-copy"><strong>Special days</strong><small>Birthdays, exams and dates to count down to</small></span>
+      <span aria-hidden="true" class="module-arrow">↗</span>
+     </button>
+     <button class="module-button module-green" data-open-page="habits" type="button">
+      <span aria-hidden="true" class="module-icon">
+       ⌁
+      </span>
+      <span class="module-copy">
+       <strong>
+        Habits
+       </strong>
+       <small>
+        Weekly habit tracker and analytics
+       </small>
+      </span>
+      <span aria-hidden="true" class="module-arrow">
+       ↗
+      </span>
+     </button>
+     <button class="module-button module-amber" data-open-page="progression" type="button">
+      <span aria-hidden="true" class="module-icon">◆</span>
+      <span class="module-copy"><strong>Progression</strong><small>Level, XP and transaction history</small></span>
+      <span aria-hidden="true" class="module-arrow">↗</span>
+     </button>
+     <button class="module-button module-tests" data-open-page="tests" type="button">
+      <span aria-hidden="true" class="module-icon">✓</span>
+      <span class="module-copy"><strong>Tests</strong><small>Grades, graphs and what to improve</small></span>
+      <span aria-hidden="true" class="module-arrow">↗</span>
+     </button>
+     <button class="module-button module-finance" data-open-page="finance" type="button">
+      <span aria-hidden="true" class="module-icon">₹</span>
+      <span class="module-copy"><strong>Finance</strong><small>Pocket money, balance and spending habits</small></span>
+      <span aria-hidden="true" class="module-arrow">↗</span>
+     </button>
+     <button class="module-button module-purple" data-open-page="rewards" type="button">
+      <span aria-hidden="true" class="module-icon">◆</span>
+      <span class="module-copy"><strong>Rewards</strong><small>Challenges, Apex Credits and the Apex Store</small></span>
+      <span aria-hidden="true" class="module-arrow">↗</span>
+     </button>
+     <button class="module-button module-pyq" data-open-page="pyq" type="button">
+      <span aria-hidden="true" class="module-icon">▤</span>
+      <span class="module-copy"><strong>PYQs</strong><small>Previous year papers, saved for offline use</small></span>
+      <span aria-hidden="true" class="module-arrow">↗</span>
+     </button>
+    </div>
+   </section>
+   <section class="page-view" data-page-section="tasks" id="tasksPage">
+    <button class="home-return" data-go-home type="button">← Home</button>
+    <div class="page-heading">
+     <h2>
+      TASK CONTROL
+     </h2>
+     <p class="subtitle">
+      Your daily execution list.
+     </p>
+    </div>
+    <div class="dashboard single-module">
+     <div class="card">
+      <h3>
+       Today's tasks
+      </h3>
+      <div class="task-entry">
+       <input id="taskInput" placeholder="Enter a task..."/>
+       <button id="addTaskButton" type="button">
+        +
+       </button>
+      </div>
+      <ul id="taskList">
+      </ul>
+     </div>
+     <div class="card task-progress-card">
+      <h3>Task completion</h3>
+      <div class="progress-number" id="progressNumber">0%</div>
+      <div class="progress-track"><div id="taskProgress"></div></div>
+      <p id="progressText">0 of 0 tasks completed</p>
+     </div>
+    </div>
+   </section>
+   
+   <section class="page-view" data-page-section="habits" id="habitsPage">
+    <button class="home-return" data-go-home type="button">← Home</button>
+    <div class="page-heading"><h2>APEX LIFE</h2><p class="subtitle">Weekly habit system. Track the work, not your worth.</p></div>
+    <div class="card"><h3>Weekly habit tracker</h3><div id="habWeek"></div></div>
+    <div class="card"><h3>Add a habit</h3>
+     <form class="hab-form" id="habitForm">
+      <label for="habitName">Habit name<input id="habitName" maxlength="60" placeholder="e.g. Read for 20 minutes" required></label>
+      <label for="habitDescription">Description (optional)<input id="habitDescription" maxlength="140" placeholder="What does completing it mean?"></label>
+      <label for="habitCategory">Category<select id="habitCategory"><option>Discipline</option><option>Physical</option><option>Mental</option><option>Character</option><option>Other</option></select></label>
+      <button type="submit">Add habit</button>
+      <p class="form-message" id="habitFormMessage" role="status"></p>
+     </form></div>
+    <div class="card"><h3>Manage habits</h3><div id="habList"></div></div>
+    <div id="habAnalytics"></div>
+   </section>
+   <section class="page-view" data-page-section="fitness" id="fitnessPage">
+    <button class="home-return" data-go-home type="button">← Home</button>
+    <div class="page-heading"><h2>FITNESS & PERFORMANCE</h2><p class="subtitle">Strength. Endurance. Football. Other sports. Rest.</p></div>
+    <div id="fitRoot"></div>
+   </section>
+   <section class="page-view" data-page-section="specialdays" id="specialDaysPage">
+    <button class="home-return" data-go-home type="button">← Home</button>
+    <div class="page-heading">
+     <h2>SPECIAL DAYS</h2>
+     <p class="subtitle">Birthdays, exams and the dates that matter, counted down.</p>
+    </div>
+    <div class="card sd-hero" id="sdHero" aria-live="polite"></div>
+    <div class="sd-layout">
+     <section class="card sd-upcoming" aria-labelledby="sdUpcomingTitle">
+      <h3 id="sdUpcomingTitle">Upcoming</h3>
+      <div id="sdList"></div>
+      <details class="sd-past" id="sdPast" hidden>
+       <summary>Past one-off days <span id="sdPastCount"></span></summary>
+       <div id="sdPastList"></div>
+      </details>
+     </section>
+     <aside class="sd-side">
+      <div class="card">
+       <h3 id="sdFormTitle">Add a special day</h3>
+       <form class="sd-form" id="sdForm" novalidate>
+        <label for="sdTitle">Title<input id="sdTitle" maxlength="80" placeholder="e.g. Mum’s birthday, JEE Main" required/></label>
+        <label for="sdDate">Date<input id="sdDate" required type="date"/></label>
+        <label for="sdCategory">Type<select id="sdCategory"></select></label>
+        <label class="sd-check" for="sdRepeat"><input checked id="sdRepeat" type="checkbox"/> Repeats every year</label>
+        <label for="sdDescription">Description (optional)<textarea id="sdDescription" maxlength="300" placeholder="Anything to remember about it" rows="3"></textarea></label>
+        <div class="sd-form-actions">
+         <button id="sdSave" type="submit">Add special day</button>
+         <button class="secondary" hidden id="sdCancel" type="button">Cancel edit</button>
+         <button class="record-delete" hidden id="sdDelete" type="button">Delete</button>
+        </div>
+        <p class="form-message" id="sdMsg" role="status"></p>
+       </form>
+      </div>
+      <div class="card">
+       <h3>Reminders</h3>
+       <p class="muted-small" id="notifStatus">Checking notification support...</p>
+       <div class="cal-alert-actions">
+        <button class="secondary" id="notifEnable" type="button">Enable notifications</button>
+        <button class="secondary" id="notifTest" type="button">Send test</button>
+       </div>
+       <label class="cal-check" for="notifSound"><input checked id="notifSound" type="checkbox"/> Play an alert sound</label>
+       <p class="muted-small">APEX reminds you on the day itself, the first time it is opened that day.</p>
+      </div>
+     </aside>
+    </div>
+   </section>
+   <section class="page-view" data-page-section="rewards" id="rewardsPage">
+    <button class="home-return" data-go-home type="button">← Home</button>
+    <div class="page-heading">
+     <h2>APEX REWARDS</h2>
+     <p class="subtitle">Earn Apex Credits from challenges. Spend them in the Apex Store.</p>
+    </div>
+    <div id="rewardsRoot"></div>
+   </section>
+   <section class="page-view" data-page-section="pyq" id="pyqPage">
+    <button class="home-return" data-go-home type="button">← Home</button>
+    <div class="page-heading">
+     <h2>PYQS</h2>
+     <p class="subtitle">Previous year papers. Download one and it stays on this device for offline practice.</p>
+    </div>
+    <div id="pyqRoot"></div>
+   </section>
+   <section class="page-view" data-page-section="tests" id="testsPage">
+    <button class="home-return" data-go-home type="button">← Home</button>
+    <div class="page-heading">
+     <h2>TESTS</h2>
+     <p class="subtitle">Your grades, how steady they are, and where to improve.</p>
+    </div>
+    <div id="testsRoot"></div>
+   </section>
+   <section class="page-view" data-page-section="finance" id="financePage">
+    <button class="home-return" data-go-home type="button">← Home</button>
+    <div class="page-heading">
+     <h2>FINANCE</h2>
+     <p class="subtitle">What you have, what you spend it on, and how often.</p>
+    </div>
+    <div id="financeRoot"></div>
+   </section>
+   <section class="page-view" data-page-section="settings" id="settingsPage">
+    <button class="home-return" data-go-home type="button">← Home</button>
+    <div class="page-heading">
+     <h2>SETTINGS</h2>
+     <p class="subtitle">Your account, how APEX looks, rewards, quotes and backups.</p>
+    </div>
+    <div id="settingsRoot"></div>
+   </section>
+   <section class="page-view" data-page-section="progression" id="progressionPage">
+    <button class="home-return" data-go-home type="button">← Home</button>
+    <div class="page-heading">
+     <h2>PROGRESSION</h2>
+     <p class="subtitle">Experience earned across every APEX module. Effort in, level up.</p>
+    </div>
+    <div id="xpRoot"></div>
+   </section>
+   <section class="page-view" data-page-section="study" id="studyPage">
+    <button class="home-return" data-go-home type="button">← Home</button>
+    <div class="page-heading">
+     <h2>
+      STUDY COMMAND CENTRE
+     </h2>
+     <p class="subtitle">
+      Log. Review the evidence.
+     </p>
+    </div>
+<section class="section study-module-block">
+     <h2>
+      Study Logger
+     </h2>
+     <p class="subtitle">
+      Record what you actually studied.
+     </p>
+     <div class="card">
+      <div class="study-form">
+       <label for="studySubject">
+        Subject
+       </label>
+       <select id="studySubject">
+        <option value="Physics">
+         Physics
+        </option>
+        <option value="Chemistry">
+         Chemistry
+        </option>
+        <option value="Biology">
+         Biology
+        </option>
+        <option value="Mathematics">
+         Mathematics
+        </option>
+        <option value="History &amp; Civics">
+         History &amp; Civics
+        </option>
+        <option value="Geography">
+         Geography
+        </option>
+        <option value="English Language">
+         English Language
+        </option>
+        <option value="English Literature">
+         English Literature
+        </option>
+        <option value="Hindi">
+         Hindi
+        </option>
+        <option value="AI">
+         AI
+        </option>
+       </select>
+       <label for="studyChapter">
+        Chapter / topic
+       </label>
+       <input id="studyChapter" placeholder="e.g. Laws of Motion"/>
+       <label for="studyDuration">
+        Duration (minutes)
+       </label>
+       <input id="studyDuration" max="1440" min="1" placeholder="e.g. 75" type="number"/>
+       <label for="studyDate">
+        Date
+       </label>
+       <input id="studyDate" type="date"/>
+       <label for="studyType">
+        Study type
+       </label>
+       <select id="studyType">
+        <option value="Learning">
+         Learning
+        </option>
+        <option value="Revision">
+         Revision
+        </option>
+        <option value="Practice">
+         Practice
+        </option>
+        <option value="Test">
+         Test
+        </option>
+        <option value="Paper Solving">
+         Paper Solving
+        </option>
+       </select>
+       <p class="am-hint" hidden id="studyTypeHint">Tests are counted as <strong>test time</strong>. They are kept out of your subject totals, so your subject hours show only the studying you did.</p>
+       <label for="studyNotes">
+        Notes (optional)
+       </label>
+       <textarea id="studyNotes" placeholder="What did you cover?"></textarea>
+       <label class="study-chapter-done" for="studyChapterDone">
+        <input id="studyChapterDone" type="checkbox"/>
+        <span>I finished this chapter <small>(counts once per subject and chapter)</small></span>
+       </label>
+       <button id="addStudyButton" type="button">
+        Save study record
+       </button>
+       <p id="studyMessage" role="status">
+       </p>
+      </div>
+     </div>
+    </section>
+    <section class="section study-module-block">
+     <h2>
+      Study Intelligence
+     </h2>
+     <p class="subtitle">
+      Your performance, backed by data.
+     </p>
+     <button class="secondary am-linkbtn" data-open-page="tests" type="button">Open test analytics →</button>
+     <div class="stats-grid">
+      <div class="card stat-card">
+       <p>
+        Total study time
+       </p>
+       <strong id="totalStudyTime">
+        0h 0m
+       </strong>
+      </div>
+      <div class="card stat-card">
+       <p>
+        Weekly average
+       </p>
+       <strong id="weeklyAverage">
+        0h 0m
+       </strong>
+      </div>
+      <div class="card stat-card">
+       <p>
+        Study records
+       </p>
+       <strong id="loggedSessions">
+        0
+       </strong>
+      </div>
+      <div class="card stat-card">
+       <p>
+        Most studied
+       </p>
+       <strong id="topSubject">
+        —
+       </strong>
+      </div>
+     </div>
+     <div class="analytics-grid">
+      <div class="card chart-card">
+       <h3>
+        Subject comparison
+       </h3>
+       <div id="subjectChart">
+       </div>
+      </div>
+      <div class="card chart-card">
+       <h3>
+        Weekly study trend
+       </h3>
+       <div id="weeklyChart">
+       </div>
+      </div>
+      <div class="card chart-card">
+       <h3>
+        Study distribution
+       </h3>
+       <div id="distributionChart">
+       </div>
+      </div>
+      <div class="card chart-card">
+       <h3>
+        Study consistency
+       </h3>
+       <div id="heatmap">
+       </div>
+      </div>
+     </div>
+    </section>
+    <section class="section study-module-block">
+     <h2>Study Insights</h2>
+     <div id="studyInsights"></div>
+    </section>
+    <section class="section study-module-block">
+     <h2>
+      Session History
+     </h2>
+     <div class="card">
+      <div id="studyRecords">
+       <p>
+        No study records yet.
+       </p>
+      </div>
+     </div>
+    </section>
+   </section>
+  </main>
+  <div aria-live="polite" class="toast-host" id="toastHost"></div>
+  <dialog id="confirmDialog" aria-labelledby="confirmTitle">
+   <h3 id="confirmTitle">Delete habit?</h3>
+   <p id="confirmText"></p>
+   <div class="dlg-actions"><button class="secondary" id="confirmNo" type="button">Cancel</button><button class="record-delete" id="confirmYes" type="button">Delete permanently</button></div>
+  </dialog>
+  <dialog id="watchDialog" aria-labelledby="watchTitle">
+   <h3 id="watchTitle">Your watch</h3>
+   <div class="watch-stage">
+    <div class="watch-preview" id="watchPreview"></div>
+    <div class="crop-wrap" hidden id="watchCropWrap">
+     <canvas aria-label="Dial cropping area" height="300" id="watchCanvas" width="300"></canvas>
+     <div class="crop-hands" id="cropHands"></div>
+    </div>
+   </div>
+   <div class="wtabs" id="watchTabs">
+    <button class="secondary on" data-wtab="preset" type="button">Preset dials</button>
+    <button class="secondary" data-wtab="photo" type="button">Your photo</button>
+   </div>
+   <div id="watchPresetPane">
+    <p class="watch-sublabel">Choose a dial</p>
+    <div class="dial-grid" id="dialGrid"></div>
+   </div>
+   <div hidden id="watchPhotoPane">
+    <p class="muted-small">Upload a photo, drag the dial into the circle, then zoom to fit. Only the dial is kept — APEX draws live hands on top, so a photo without hands works best.</p>
+    <label class="file-import" for="watchFile">Choose watch photo</label><input accept="image/*" hidden id="watchFile" type="file"/>
+    <label class="zoom" for="watchZoom">Zoom<input id="watchZoom" max="6" min="1" step="0.01" type="range" value="1"/></label>
+   </div>
+   <p class="watch-sublabel">Hand style</p>
+   <div class="hand-styles" id="handStyles"></div>
+   <p class="watch-sublabel">Hand colour</p>
+   <div class="swatches" id="watchColors"></div>
+   <p id="watchMsg" role="status"></p>
+   <div class="dlg-actions"><button class="record-delete" hidden id="watchRemove" type="button">Remove watch</button><button class="secondary" id="watchCancel" type="button">Cancel</button><button id="watchSave" type="button">Save watch</button></div>
+  </dialog>
+  <!-- core.js and quotes.js MUST load before script.js: script.js delegates
+       its storage and date handling to them at module-initialisation time. -->
+  <script src="core.js"></script>
+  <script src="quotes.js"></script>
+  <script src="script.js"></script>
+  <script src="xp.js"></script>
+  <script src="charts.js"></script>
+  <script src="tests.js"></script>
+  <script src="finance.js"></script>
+  <script src="specialdays.js"></script>
+  <script src="platform.js"></script>
+  <script src="cloud-config.js"></script>
+  <script src="cloud.js"></script>
+  <script src="pyq.js"></script>
+  <script src="progression.js"></script>
+  <script src="analytics-advanced.js"></script>
+  <script src="native.js"></script>
+  <script src="alarm.js"></script>
+  <script src="nav.js"></script>
+  <script>
+   /* APEX PAGE NAVIGATION — home cards open modules; modules return only to Home */
+(() => {
+  const pages = [...document.querySelectorAll('[data-page-section]')];
+  const openers = [...document.querySelectorAll('[data-open-page]')];
+  const homeButtons = [...document.querySelectorAll('[data-go-home]')];
+  function openPage(name) {
+    const target = pages.find(page => page.dataset.pageSection === name);
+    if (!target) return;
+    pages.forEach(page => { const active = page === target; page.classList.toggle('active-page', active); page.hidden = !active; });
+    if (name === 'study' && typeof renderAnalytics === 'function') renderAnalytics();
+    if (name === 'habits' && typeof renderHabits === 'function') renderHabits();
+    if (name === 'specialdays' && typeof renderSpecialDays === 'function') { renderSpecialDays(); if (typeof updateNotifyUI === 'function') updateNotifyUI(); }
+    if (name === 'fitness' && typeof renderFitness === 'function') renderFitness();
+    if (name === 'progression' && typeof renderXPPage === 'function') renderXPPage();
+    if (name === 'tests' && typeof renderTests === 'function') renderTests();
+    if (name === 'finance' && typeof renderFinance === 'function') renderFinance();
+    if (name === 'settings' && typeof window.renderSettings === 'function') window.renderSettings();
+    if (name === 'pyq' && typeof window.renderPYQ === 'function') window.renderPYQ();
+    if (name === 'rewards' && typeof window.renderRewards === 'function') window.renderRewards();
+    window.scrollTo({top:0,behavior:'auto'});
+  }
+  window.apexOpenPage = openPage;
+  openers.forEach(button => button.addEventListener('click', () => openPage(button.dataset.openPage)));
+  homeButtons.forEach(button => button.addEventListener('click', () => openPage('home')));
+  openPage('home');
+})();
+  </script>
+  <script>
+   /* SERVICE WORKER
+      Browser and phone installs register one so APEX opens offline.
+      The Windows app does not need one: its files are inside the .exe. On
+      Windows the app's address is http://tauri.localhost, so an old service
+      worker can sit in the window's storage and keep serving a stale copy of
+      APEX after you download a newer .exe. In the Windows app we therefore
+      remove any service worker and its file caches. Saved data (localStorage
+      and IndexedDB) is never touched. */
+   (() => {
+     if (!("serviceWorker" in navigator)) return;
+     if (window.APEX_PLATFORM && APEX_PLATFORM.isTauri) {
+       navigator.serviceWorker.getRegistrations().then(list => list.forEach(r => r.unregister())).catch(() => {});
+       if (window.caches) caches.keys().then(keys => keys.filter(k => k.startsWith("apex-")).forEach(k => caches.delete(k))).catch(() => {});
+       return;
+     }
+     if (!/^https?:$/.test(location.protocol)) return;
+     /* When a newer version takes over, reload once so it shows straight away. */
+     const hadController = !!navigator.serviceWorker.controller;
+     let reloaded = false;
+     navigator.serviceWorker.addEventListener("controllerchange", () => {
+       if (hadController && !reloaded) { reloaded = true; location.reload(); }
+     });
+     window.addEventListener("load", () => {
+       navigator.serviceWorker.register("sw.js").catch(err =>
+         console.warn("APEX: service worker registration failed —", err));
+     });
+   })();
+  </script>
+ </body>
+</html>

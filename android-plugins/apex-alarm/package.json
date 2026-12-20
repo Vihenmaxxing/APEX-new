@@ -1,0 +1,11 @@
+{
+  "name": "apex-alarm",
+  "version": "5.6.0",
+  "description": "APEX Android alarm with maths dismissal, plus file saving and opening for the Android app. A local Capacitor plugin; see docs/ANDROID-ALARM.md.",
+  "private": true,
+  "main": "index.js",
+  "license": "UNLICENSED",
+  "files": ["android/", "index.js"],
+  "capacitor": { "android": { "src": "android" } },
+  "peerDependencies": { "@capacitor/core": "^7.0.0" }
+}

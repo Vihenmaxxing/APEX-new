@@ -1,0 +1,325 @@
+/* ==========================================================
+   APEX 5.6 — DESIGN LAYER (Part 4)
+
+   An Apple-inspired layer loaded after every other stylesheet. It changes
+   how APEX looks, never what it does:
+     * the device's own system font (SF on Apple, Segoe UI on Windows,
+       Roboto on Android): nothing to download, works offline
+     * capitals only for the APEX logo and page titles; every other label is
+       sentence case (the labels themselves were converted in the source)
+     * one spacing, radius and type scale; calm surfaces; clear focus rings
+     * a sidebar on wide screens and a tab bar on phones, alongside the
+       Home tiles
+     * dark only, and every theme still applies: colours come from the
+       theme variables (--bg, --panel, --red, --blue-light, --glow-a …)
+   Motion is short and is switched off when the device asks for less motion.
+
+   The legacy stylesheets set fonts and letter-spacing on dozens of separate
+   selectors; the few !important rules below reset those in one place
+   instead of editing every legacy rule.
+   ========================================================== */
+
+:root {
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --glow-a: 239, 51, 64;
+  --glow-b: 54, 120, 255;
+  --r-card: 18px;
+  --r-ctl: 11px;
+  --r-pill: 999px;
+  --hair: rgba(255, 255, 255, .08);
+  --hair-strong: rgba(255, 255, 255, .14);
+  --fill-1: rgba(255, 255, 255, .04);
+  --fill-2: rgba(255, 255, 255, .075);
+  --fill-3: rgba(255, 255, 255, .11);
+  --text-1: #f2f5f9;
+  --text-2: rgba(226, 232, 242, .66);
+  --text-3: rgba(226, 232, 242, .45);
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --focus: 0 0 0 3px rgba(var(--glow-b), .55);
+  --sidebar-w: 236px;
+  --tabbar-h: 62px;
+}
+
+/* ---------- base ---------- */
+html { -webkit-text-size-adjust: 100%; }
+body {
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+  color: var(--text-1);
+  background: radial-gradient(1200px 600px at 10% -10%, rgba(var(--glow-a), .10), transparent 60%),
+              radial-gradient(900px 500px at 100% 0%, rgba(var(--glow-b), .08), transparent 60%),
+              var(--bg, #090d16);
+  background-attachment: fixed;
+}
+body::before { display: none; }                   /* the old grid texture */
+body :is(button, input, select, textarea, label, p, span, small, strong, em, b, h3, h4, h5, th, td, li, a, dt, dd, summary, legend, option, div) {
+  font-family: var(--font-ui) !important;
+  letter-spacing: normal !important;
+}
+::selection { background: rgba(var(--glow-b), .35); }
+:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 8px; }
+* { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.18) transparent; }
+
+/* ---------- headings: capitals only for the logo and page titles ---------- */
+header h1 { letter-spacing: 4px; }                /* the APEX wordmark is unchanged */
+header p { font-size: 12px; color: var(--text-3); letter-spacing: .02em !important; }
+.page-heading h2, .home-intro h2 {
+  font: 700 clamp(28px, 4vw, 40px)/1.05 var(--font-display) !important;
+  letter-spacing: .01em !important; text-transform: uppercase; margin: 0 0 6px; color: var(--text-1);
+}
+.page-heading .subtitle, .subtitle { font-size: 15px; line-height: 1.45; color: var(--text-2); }
+.section > h2 { font: 650 21px/1.25 var(--font-display) !important; letter-spacing: -.01em !important; color: var(--text-1); text-transform: none; }
+.section > h2::before, .card h3::before { content: none !important; }
+.card h3, .card > h3 { font: 600 16px/1.3 var(--font-ui) !important; color: var(--text-1); margin: 0 0 14px; text-transform: none; }
+.card h4 { font-weight: 600; }
+.stat-card p, .eyebrow, .metric-label, .picker-label, .muted-small, .habit-day-label,
+.study-form label, .habit-form > label, .habit-form label, .reflection-card > label, .habit-reflection label,
+.sd-form label, .acct-field, .study-edit-field, .fit-panel label {
+  font-size: 12.5px !important; font-weight: 500; color: var(--text-2); text-transform: none;
+}
+.stat-card strong { font: 700 26px/1.15 var(--font-display) !important; letter-spacing: -.01em !important; font-variant-numeric: tabular-nums; }
+.muted-small { line-height: 1.5; }
+
+/* ---------- surfaces ---------- */
+.card, .module-button, .rw-card, .pyq-row, .sd-row .sd-count, .quote-list, .acct-choice, .adv-locked {
+  border-color: var(--hair) !important;
+}
+.card {
+  background: linear-gradient(180deg, rgba(255,255,255,.035), rgba(255,255,255,.012)), var(--panel, #111827);
+  border: 1px solid var(--hair);
+  border-radius: var(--r-card);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.04), 0 10px 30px rgba(0,0,0,.22);
+}
+.rw-card, .pyq-row { border-radius: 16px; background: var(--panel, #111827); }
+
+/* ---------- controls ---------- */
+button, .file-import, .import-label {
+  font-size: 13.5px; font-weight: 600 !important; line-height: 1.2;
+  border-radius: var(--r-ctl); padding: 10px 16px;
+  transition: background-color .16s var(--ease), border-color .16s var(--ease), color .16s var(--ease),
+              transform .12s var(--ease), box-shadow .16s var(--ease), opacity .16s var(--ease), filter .16s var(--ease);
+  text-transform: none;
+}
+button:not(.secondary):not(.record-delete):not(.module-button):not(.theme-option):not(.apex-nav-item):not(.home-settings-btn):not(.home-return):not(.sd-tab):hover:not(:disabled) { filter: brightness(1.1); }
+button:active:not(:disabled) { transform: scale(.97); }
+button:focus-visible { box-shadow: var(--focus); }
+button:disabled { opacity: .42; cursor: not-allowed; filter: none; transform: none; }
+.secondary, button.secondary {
+  background: var(--fill-2) !important; border: 1px solid var(--hair) !important; color: var(--text-1) !important;
+}
+.secondary:hover:not(:disabled) { background: var(--fill-3) !important; border-color: var(--hair-strong) !important; }
+.secondary.on, button.secondary.on, .fit-tabs .on, .rw-tabs button.on, .acct-tabs button.on, .quote-mode-seg button.on {
+  background: var(--text-1) !important; color: #0b0f17 !important; border-color: var(--text-1) !important;
+}
+.record-delete, button.record-delete {
+  background: rgba(255, 99, 110, .1) !important; border: 1px solid rgba(255, 99, 110, .28) !important; color: #ff8f98 !important;
+}
+.record-delete:hover:not(:disabled) { background: rgba(255, 99, 110, .18) !important; }
+input, select, textarea {
+  background: var(--fill-1); border: 1px solid var(--hair); border-radius: var(--r-ctl);
+  color: var(--text-1); font-size: 15px; padding: 11px 13px;
+  transition: border-color .16s var(--ease), box-shadow .16s var(--ease), background-color .16s var(--ease);
+}
+input:hover, select:hover, textarea:hover { border-color: var(--hair-strong); }
+input:focus, select:focus, textarea:focus { border-color: rgba(var(--glow-b), .8); box-shadow: var(--focus); background: rgba(255,255,255,.06); outline: none; }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--red); }
+select option { background: #151b26; }
+::placeholder { color: var(--text-3); }
+
+/* ---------- header ---------- */
+header { border-bottom-color: var(--hair); }
+header::after { display: none; }
+.header-right { gap: 8px; }
+.home-settings-btn, .header-credits {
+  background: var(--fill-2) !important; border: 1px solid var(--hair) !important; color: var(--text-1) !important;
+  border-radius: var(--r-pill) !important; padding: 8px 14px !important; font-size: 12.5px !important;
+}
+.home-settings-btn:hover { background: var(--fill-3) !important; }
+.home-settings-btn, .header-credits, .system-status, .version-tag { white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; }
+.header-right { flex-wrap: wrap; justify-content: flex-end; }
+.home-return { width: auto !important; display: inline-flex !important; align-items: center; }
+.version-tag { border-radius: var(--r-pill); font-size: 11.5px; border-color: var(--hair); color: var(--text-2); }
+.system-status { border-radius: var(--r-pill); font-size: 12px !important; font-weight: 600 !important; padding: 7px 12px; }
+.home-return {
+  background: transparent !important; border: 0 !important; color: rgba(var(--glow-b), 1) !important; filter: saturate(.8) brightness(1.5);
+  padding: 6px 0 !important; font-size: 15px !important; font-weight: 500 !important;
+}
+.home-return:hover { text-decoration: underline; }
+
+/* ---------- Home tiles ---------- */
+.module-button {
+  background: linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.012)), var(--panel, #111827) !important;
+  border: 1px solid var(--hair) !important; border-radius: var(--r-card) !important;
+  box-shadow: 0 8px 24px rgba(0,0,0,.2);
+  transition: transform .2s var(--ease), border-color .2s var(--ease), box-shadow .2s var(--ease) !important;
+}
+.module-button:hover { transform: translateY(-2px) !important; border-color: var(--hair-strong) !important; box-shadow: 0 14px 34px rgba(0,0,0,.3); }
+.module-button strong { font: 600 16px/1.3 var(--font-ui) !important; text-transform: none; color: var(--text-1); }
+.module-button small { font-size: 13px !important; color: var(--text-2); }
+.module-icon { border-radius: 12px !important; }
+
+/* ---------- motion ---------- */
+.page-view.active-page { animation: apexEnter .24s var(--ease); }
+@keyframes apexEnter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+
+/* ---------- navigation: sidebar (wide) and tab bar (phone) ---------- */
+.apex-nav { display: none; }
+.apex-nav-item {
+  display: flex; align-items: center; gap: 11px; width: 100%;
+  background: transparent; border: 0; color: var(--text-2);
+  padding: 9px 12px; border-radius: 10px; font-size: 14px; font-weight: 500 !important; text-align: left;
+}
+.apex-nav-item svg { width: 19px; height: 19px; flex: 0 0 19px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.apex-nav-item:hover { background: var(--fill-1); color: var(--text-1); }
+.apex-nav-item[aria-current="page"] { background: var(--fill-2); color: var(--text-1); }
+.apex-nav-item[aria-current="page"] svg { stroke: rgb(var(--glow-a)); }
+
+@media (min-width: 1100px) {
+  .apex-nav {
+    display: flex; flex-direction: column; gap: 2px;
+    position: fixed; z-index: 40; top: 0; left: 0; bottom: 0; width: var(--sidebar-w);
+    padding: max(22px, env(safe-area-inset-top)) 14px 20px;
+    background: rgba(10, 13, 20, .72); backdrop-filter: saturate(160%) blur(20px); -webkit-backdrop-filter: saturate(160%) blur(20px);
+    border-right: 1px solid var(--hair); overflow-y: auto;
+  }
+  .apex-nav-brand { display: none; }              /* the header already carries the APEX wordmark */
+  .apex-nav { padding-top: max(30px, env(safe-area-inset-top)); }
+  .apex-nav-group { margin: 14px 12px 6px; font-size: 11.5px; color: var(--text-3); font-weight: 600 !important; }
+  .apex-nav .apex-nav-more { display: none; }
+  body { padding-left: calc(var(--sidebar-w) + 4%) !important; padding-right: 4% !important; }
+}
+@media (max-width: 1099.98px) {
+  .apex-nav {
+    display: grid; grid-template-columns: repeat(5, 1fr);
+    position: fixed; z-index: 40; left: 0; right: 0; bottom: 0;
+    height: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px)); padding: 6px 6px env(safe-area-inset-bottom, 0px);
+    background: rgba(12, 15, 22, .82); backdrop-filter: saturate(160%) blur(20px); -webkit-backdrop-filter: saturate(160%) blur(20px);
+    border-top: 1px solid var(--hair);
+  }
+  .apex-nav-brand, .apex-nav-group, .apex-nav .apex-nav-wide { display: none; }
+  .apex-nav .apex-nav-item { flex-direction: column; justify-content: center; gap: 3px; padding: 6px 2px; font-size: 10.5px; border-radius: 10px; text-align: center; }
+  .apex-nav .apex-nav-item svg { width: 22px; height: 22px; flex-basis: auto; }
+  .apex-nav .apex-nav-item[aria-current="page"] { background: transparent; color: rgb(var(--glow-a)); }
+  body { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 24px) !important; }
+  .rw-preview { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 12px); }
+  #toastContainer, .toast-container { bottom: calc(var(--tabbar-h) + 16px) !important; }
+}
+
+/* "More" sheet on phones */
+.apex-sheet { position: fixed; inset: 0; z-index: 80; display: flex; align-items: flex-end; background: rgba(0,0,0,.45); animation: apexFadeBg .18s var(--ease); }
+.apex-sheet[hidden] { display: none; }
+.apex-sheet-panel {
+  width: 100%; max-height: 80vh; overflow-y: auto;
+  background: #141922; border-top: 1px solid var(--hair); border-radius: 20px 20px 0 0;
+  padding: 10px 14px calc(18px + env(safe-area-inset-bottom, 0px));
+  animation: apexSheetUp .24s var(--ease);
+}
+.apex-sheet-grip { width: 38px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.22); margin: 2px auto 12px; }
+.apex-sheet-panel .apex-nav-item { flex-direction: row; font-size: 16px; padding: 13px 12px; text-align: left; }
+.apex-sheet-panel .apex-nav-item svg { width: 21px; height: 21px; }
+@keyframes apexSheetUp { from { transform: translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes apexFadeBg { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------- Settings: grouped sections with a section list ---------- */
+.settings-shell { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 28px; align-items: start; }
+.settings-index { position: sticky; top: 18px; display: flex; flex-direction: column; gap: 2px; }
+.settings-index-item { display: block; width: 100%; text-align: left; background: transparent; border: 0; color: var(--text-2); padding: 8px 12px; border-radius: 10px; font-size: 14px; font-weight: 500 !important; }
+.settings-index-item:hover { background: var(--fill-1); color: var(--text-1); }
+.settings-groups { display: grid; gap: 34px; min-width: 0; }
+.settings-group { display: grid; gap: 14px; scroll-margin-top: 18px; }
+.settings-group > h2 { font: 650 22px/1.2 var(--font-display) !important; letter-spacing: -.01em !important; margin: 0; color: var(--text-1); }
+.settings-group > p { margin: -6px 0 0; color: var(--text-2); font-size: 14px; }
+/* A card heading that only repeats its section's title is hidden. Done by
+   section in CSS so it also holds when a card redraws itself. */
+.settings-group .card > h3.is-redundant,
+#set-account > #settingsAccount > h3, #set-quotes > #settingsQuotes > h3 { display: none; }
+.settings-group .card { margin: 0; }
+.set-themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.set-theme { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: center; padding: 12px 14px; border: 1px solid var(--hair); border-radius: 14px; background: var(--fill-1); }
+.set-theme .rw-swatch { grid-row: span 2; }
+.set-theme strong { font-size: 14px; color: var(--text-1); }
+.set-theme small { color: var(--text-2); font-size: 12px; }
+.set-theme .set-theme-actions { grid-column: 1 / -1; display: flex; gap: 8px; margin-top: 6px; }
+.set-theme .set-theme-actions button { padding: 6px 12px; font-size: 12px; }
+.set-theme.is-owned { border-color: rgba(53, 207, 136, .35); }
+.set-about dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 18px; margin: 0; font-size: 14px; }
+.set-about dt { color: var(--text-2); }
+.set-about dd { margin: 0; color: var(--text-1); }
+@media (max-width: 900px) {
+  .settings-shell { grid-template-columns: 1fr; gap: 14px; }
+  .settings-index { position: sticky; top: 0; z-index: 5; flex-direction: row; overflow-x: auto; gap: 6px; padding: 8px 0; background: var(--bg, #090d16); scrollbar-width: none; }
+  .settings-index::-webkit-scrollbar { display: none; }
+  .settings-index-item { width: auto; flex: 0 0 auto; padding: 7px 13px !important; border-radius: var(--r-pill) !important; font-size: 13px !important; background: var(--fill-2); color: var(--text-1); }
+}
+
+/* ---------- legacy uppercase rules ----------
+   Older rules uppercased some labels in CSS; only page titles keep it. */
+.section > h2, .rw-pill, .tf-label, .eyebrow, .metric-label, .stat-card p, .xp-hero *, .habit-day-label { text-transform: none !important; }
+
+/* ---------- small refinements to modules ---------- */
+.chart-track, .rw-progress { background: rgba(255,255,255,.07); }
+.chart-fill, .rw-progress i { border-radius: 999px; }
+.theme-option { border-radius: var(--r-pill) !important; font-size: 12.5px !important; text-transform: none; }
+.rw-pill { text-transform: capitalize; letter-spacing: normal !important; font-size: 11px; }
+.toast, .apex-toast { border-radius: 14px !important; }
+table th { font-weight: 600; color: var(--text-2); }
+
+/* ---------- Settings → Alarm (Part 5) ---------- */
+#set-alarm > #settingsAlarm > h3 { display: none; }
+.alarm-status { display: grid; gap: 8px; margin-bottom: 16px; }
+.alarm-check { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 11px 13px; border-radius: 12px; border: 1px solid var(--hair); background: var(--fill-1); }
+.alarm-check > div { display: grid; gap: 2px; }
+.alarm-check strong { font-size: 14px; color: var(--text-1); font-weight: 600; }
+.alarm-check small { font-size: 12.5px; color: var(--text-2); }
+.alarm-check.ok strong { color: #6fe3a8; }
+.alarm-check.bad { border-color: rgba(255, 181, 71, .45); }
+.alarm-check.bad strong { color: #ffcf7a; }
+.alarm-check button { padding: 7px 12px; font-size: 12.5px; flex-shrink: 0; }
+.alarm-list { display: grid; gap: 10px; margin-bottom: 14px; }
+.alarm-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--hair); background: var(--fill-1); }
+.alarm-row.is-off { opacity: .6; }
+.alarm-row-copy { display: grid; gap: 3px; min-width: 0; }
+.alarm-time { font: 650 30px/1 var(--font-display) !important; font-variant-numeric: tabular-nums; color: var(--text-1); }
+.alarm-row-copy span { font-size: 13.5px; color: var(--text-2); }
+.alarm-row-copy small { font-size: 12.5px; color: rgb(var(--glow-b)); filter: brightness(1.4); }
+.alarm-row-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.alarm-row-actions button { padding: 7px 11px; font-size: 12.5px; }
+.alarm-switch { appearance: none; -webkit-appearance: none; width: 46px; height: 28px; border-radius: 999px; background: rgba(255,255,255,.18); position: relative; cursor: pointer; padding: 0; border: 0; transition: background-color .2s var(--ease); }
+.alarm-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .2s var(--ease); box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+.alarm-switch:checked { background: #35cf88; }
+.alarm-switch:checked::after { transform: translateX(18px); }
+.alarm-editor { display: grid; gap: 14px; padding: 16px; border-radius: 16px; border: 1px solid var(--hair-strong); background: var(--fill-1); margin-bottom: 14px; }
+.alarm-editor h4 { margin: 0; font-size: 17px; }
+.alarm-field { display: grid; gap: 6px; font-size: 12.5px; color: var(--text-2); }
+.alarm-field input[type=time] { font-size: 28px; font-variant-numeric: tabular-nums; max-width: 260px; }
+.alarm-days { display: flex; flex-wrap: wrap; gap: 6px; }
+.alarm-day { width: 40px; height: 40px; padding: 0 !important; border-radius: 50% !important; background: var(--fill-2) !important; border: 1px solid var(--hair) !important; color: var(--text-2) !important; font-size: 13px !important; }
+.alarm-day.on { background: var(--red) !important; color: #fff !important; border-color: transparent !important; }
+.alarm-quick { border-radius: 999px !important; padding: 6px 12px !important; font-size: 12.5px !important; }
+.alarm-note { color: var(--text-2); font-size: 12.5px; margin-top: -6px; }
+.alarm-inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.alarm-inline select { flex: 1 1 200px; }
+.alarm-seg { display: flex; gap: 6px; flex-wrap: wrap; }
+.alarm-seg button { border-radius: 999px !important; padding: 8px 16px !important; }
+.alarm-opts { display: flex; flex-wrap: wrap; gap: 14px 22px; font-size: 14px; color: var(--text-1); }
+.alarm-check-opt { display: flex; align-items: center; gap: 8px; }
+.alarm-check-opt input { width: 18px; height: 18px; padding: 0; }
+.alarm-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.alarm-why { margin: 8px 0 0; padding-left: 18px; color: var(--text-2); font-size: 13.5px; line-height: 1.55; display: grid; gap: 6px; }
+.alarm-msg[data-tone="ok"] { color: #6fe3a8; }
+.alarm-msg[data-tone="bad"] { color: #ff8f98; }
+@media (max-width: 560px) { .alarm-row { flex-wrap: wrap; } .alarm-row-actions { width: 100%; justify-content: flex-end; } }
+
+/* ---------- phone width safety (found while testing Part 5) ----------
+   A grid column of plain "1fr" cannot shrink below its content's minimum
+   width. A chart with a min-height and a fixed aspect ratio has an implied
+   minimum WIDTH, so on a phone the Finance charts stretched their column to
+   about 590 px and a phone browser zoomed the whole app out. Grid and flex
+   children may now shrink, and charts never exceed their container. */
+.am-grid > *, .analytics-grid > *, .stats-grid > *, .dashboard > *, .sd-layout > *, .rw-grid > *, .habit-layout > * { min-width: 0; }
+.am-svg, .line-chart, .card svg { max-width: 100%; }
+@media (max-width: 900px) { .am-grid { grid-template-columns: minmax(0, 1fr); } }

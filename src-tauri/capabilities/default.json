@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "APEX runs entirely in the webview. Only the core defaults are granted, plus permission to switch full screen with F11 and to change the window icon (Apex Store reward icons).",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "core:window:allow-set-fullscreen",
+    "core:window:allow-set-icon"
+  ]
+}
