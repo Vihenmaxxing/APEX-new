@@ -15,6 +15,12 @@
 --   * Purchases lock the wallet row, check the price and ownership, and
 --     write the item and the ledger row in one transaction.
 --
+-- 5.7: this file now also holds the 5.7 rewards repair (every value in a
+-- synced record is read safely, so one malformed record can no longer stop
+-- the Rewards page loading; each challenge is measured on its own) and Tests
+-- and Tasks as reward areas. Re-run the whole file to upgrade: no wallet,
+-- ledger row, claim, purchase or synced record is changed.
+--
 -- What the server cannot know: whether a logged study session or workout
 -- really happened. Records are self-reported, so challenges are capped
 -- (per record and per day) to keep made-up entries from paying much.
@@ -67,7 +73,7 @@ create table if not exists public.owned_items (
 create table if not exists public.challenge_defs (
   id          text primary key check (id ~ '^[a-z0-9-]{2,40}$'),
   cadence     text not null check (cadence in ('daily', 'weekly', 'milestone')),
-  domain      text not null check (domain in ('study', 'fitness', 'habits')),
+  domain      text not null check (domain in ('study', 'fitness', 'habits', 'tests', 'tasks')),
   title       text not null,
   description text not null,
   metric      text not null,
@@ -78,6 +84,16 @@ create table if not exists public.challenge_defs (
   sort        int  not null default 0,
   active      boolean not null default true
 );
+
+-- 5.7: a project created with 5.6 has the older three-area check; widen it.
+do $$
+begin
+  if exists (select 1 from pg_constraint where conname = 'challenge_defs_domain_check' and conrelid = 'public.challenge_defs'::regclass) then
+    alter table public.challenge_defs drop constraint challenge_defs_domain_check;
+  end if;
+  alter table public.challenge_defs add constraint challenge_defs_domain_check
+    check (domain in ('study', 'fitness', 'habits', 'tests', 'tasks'));
+end $$;
 
 create table if not exists public.challenge_claims (
   user_id      uuid not null references auth.users (id) on delete cascade,
@@ -123,11 +139,45 @@ revoke all on sequence public.credit_ledger_id_seq from anon, authenticated;
 -- challenge: a study session counts up to 16 h, a run up to 60 km, a
 -- football session up to 150 min.
 -- ---------------------------------------------------------------------
-create or replace function public.apex_record_date(d jsonb)
-returns date language sql immutable set search_path = '' as $$
-  select case when d->>'date' ~ '^\d{4}-\d{2}-\d{2}$' then (d->>'date')::date end
+-- 5.7: safe readers. A value that cannot be read (an impossible date such
+-- as 2026-02-30, a flag saved as "yes", text where a number should be)
+-- counts as missing instead of raising an error.
+create or replace function public.apex_num(t text)
+returns numeric language plpgsql immutable set search_path = '' as $$
+begin
+  if t is null or t !~ '^\s*-?\d+(\.\d+)?\s*$' then return null; end if;
+  return t::numeric;
+exception when others then return null;
+end $$;
+
+create or replace function public.apex_flag(t text)
+returns boolean language sql immutable set search_path = '' as $$
+  select coalesce(lower(btrim(t)) in ('true', 't', '1', 'yes', 'y', 'on'), false)
 $$;
 
+-- Replaces the 5.6 version: an impossible calendar date is now "no date"
+-- instead of an error.
+create or replace function public.apex_record_date(d jsonb)
+returns date language plpgsql immutable set search_path = '' as $$
+declare s text := d->>'date';
+begin
+  if s is null or s !~ '^\d{4}-\d{2}-\d{2}$' then return null; end if;
+  return s::date;
+exception when others then return null;
+end $$;
+
+create or replace function public.apex_day(t text)
+returns date language plpgsql immutable set search_path = '' as $$
+begin
+  if t is null or t !~ '^\d{4}-\d{2}-\d{2}' then return null; end if;
+  return left(t, 10)::date;
+exception when others then return null;
+end $$;
+
+-- Per-record caps: a study session counts up to 16 h, a run up to 60 km, a
+-- football session up to 150 min. Tests are counted once per subject, name
+-- and date, so the same paper saved twice is one test. A task counts on the
+-- day it was ticked off (doneDay, recorded from 5.7 on).
 create or replace function public.apex_metric(p_user uuid, p_metric text, p_from date, p_to date)
 returns numeric language plpgsql stable security definer set search_path = '' as $$
 declare v numeric := 0;
@@ -135,20 +185,27 @@ begin
   with r as (
     select collection, data, public.apex_record_date(data) as day
       from public.sync_records
-     where user_id = p_user and not deleted and data is not null
-       and collection in ('study', 'fitness', 'habitLogs')
+     where user_id = p_user and not deleted and data is not null and jsonb_typeof(data) = 'object'
+       and collection in ('study', 'fitness', 'habitLogs', 'testScores', 'tasks')
   ), s as (   -- study, tests excluded (they are not study time)
     select day, lower(coalesce(data->>'type', '')) as type, coalesce(data->>'subject', '') as subject,
-           least(greatest(coalesce((data->>'minutes')::numeric, 0), 0), 960) as minutes
+           least(greatest(coalesce(public.apex_num(data->>'minutes'), 0), 0), 960) as minutes
       from r where collection = 'study' and day between p_from and p_to
        and lower(coalesce(data->>'type', '')) <> 'test'
-       and (data->>'minutes') ~ '^\d+(\.\d+)?$'
   ), f as (
     select day, coalesce(data->>'kind', '') as kind, data
       from r where collection = 'fitness' and day between p_from and p_to
   ), h as (
     select day from r where collection = 'habitLogs' and day between p_from and p_to
-       and coalesce((data->>'completed')::boolean, false)
+       and public.apex_flag(data->>'completed')
+  ), t as (
+    select distinct lower(btrim(coalesce(data->>'subject', ''))) as subject,
+                    lower(btrim(coalesce(data->>'name', ''))) as name, day
+      from r where collection = 'testScores' and day between p_from and p_to
+       and public.apex_num(data->>'marks') is not null and coalesce(public.apex_num(data->>'max'), 0) > 0
+  ), k as (
+    select public.apex_day(data->>'doneDay') as day
+      from r where collection = 'tasks' and public.apex_flag(data->>'completed')
   )
   select case p_metric
     when 'study_minutes'     then (select coalesce(sum(minutes), 0) from s)
@@ -161,13 +218,16 @@ begin
     when 'training_days'     then (select count(distinct day) from f where kind in ('strength', 'endurance', 'football', 'other', 'rest'))
     when 'rest_days'         then (select count(distinct day) from f where kind = 'rest')
     when 'strength_sessions' then (select count(*) from f where kind = 'strength')
-    when 'run_km'            then (select coalesce(sum(least(greatest(coalesce((data->>'distance')::numeric, 0), 0), 60)), 0)
-                                     from f where kind = 'endurance' and data->>'activity' = 'Running'
-                                      and (data->>'distance') ~ '^\d+(\.\d+)?$')
-    when 'football_minutes'  then (select coalesce(sum(least(greatest(coalesce((data->>'minutes')::numeric, 0), 0), 150)), 0)
-                                     from f where kind = 'football' and (data->>'minutes') ~ '^\d+(\.\d+)?$')
+    when 'run_km'            then (select coalesce(sum(least(greatest(coalesce(public.apex_num(data->>'distance'), 0), 0), 60)), 0)
+                                     from f where kind = 'endurance' and data->>'activity' = 'Running')
+    when 'football_minutes'  then (select coalesce(sum(least(greatest(coalesce(public.apex_num(data->>'minutes'), 0), 0), 150)), 0)
+                                     from f where kind = 'football')
     when 'habit_checkins'    then (select count(*) from h)
     when 'habit_days'        then (select count(distinct day) from h)
+    when 'tests_logged'      then (select count(*) from t)
+    when 'test_subjects'     then (select count(distinct subject) from t where subject <> '')
+    when 'tasks_done'        then (select count(*) from k where day between p_from and p_to)
+    when 'task_days'         then (select count(distinct day) from k where day between p_from and p_to)
     else null end
   into v;
   if v is null then raise exception 'unknown metric %', p_metric using errcode = '22023'; end if;
@@ -180,9 +240,9 @@ create or replace function public.apex_player_level(p_user uuid)
 returns int language plpgsql stable security definer set search_path = '' as $$
 declare total numeric; lvl int := 1; floor_ numeric := 0;
 begin
-  select coalesce((data->>'totalXP')::numeric, 0) into total from public.sync_records
+  select public.apex_num(data->>'totalXP') into total from public.sync_records
    where user_id = p_user and collection = 'doc' and record_id = 'apexXPState' and not deleted;
-  total := greatest(coalesce(total, 0), 0);
+  total := least(greatest(coalesce(total, 0), 0), 100000000);
   while lvl < 999 and total >= floor_ + 100 + 50 * (lvl - 1) loop
     floor_ := floor_ + 100 + 50 * (lvl - 1); lvl := lvl + 1;
   end loop;
@@ -246,14 +306,20 @@ end $$;
 -- ---------------------------------------------------------------------
 -- 5. WHAT THE APP CALLS
 -- ---------------------------------------------------------------------
+-- 5.7: each challenge is measured on its own; if one cannot be measured it
+-- shows no progress (and cannot be claimed) instead of failing the page.
 create or replace function public.apex_challenge_view(p_user uuid, d public.challenge_defs, p_today date, p_period text, p_from date, p_to date)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
-declare v numeric := public.apex_metric(p_user, d.metric, p_from, p_to);
+declare v numeric; failed boolean := false;
         claimed boolean := exists (select 1 from public.challenge_claims where user_id = p_user and challenge_id = d.id and period = p_period);
 begin
+  begin
+    v := public.apex_metric(p_user, d.metric, p_from, p_to);
+  exception when others then v := 0; failed := true;
+  end;
   return jsonb_build_object('id', d.id, 'cadence', d.cadence, 'domain', d.domain, 'title', d.title, 'description', d.description,
     'difficulty', d.difficulty, 'reward', d.reward, 'target', d.target, 'metric', d.metric, 'value', least(v, d.target * 10), 'period', p_period,
-    'unlocks', d.unlocks, 'claimed', claimed, 'claimable', not claimed and v >= d.target);
+    'unlocks', d.unlocks, 'claimed', claimed, 'claimable', not claimed and not failed and v >= d.target, 'unmeasured', failed);
 end $$;
 
 create or replace function public.my_progression(p_tz text default 'UTC')
@@ -365,6 +431,10 @@ end $$;
 -- ---------------------------------------------------------------------
 -- 6. PERMISSIONS
 -- ---------------------------------------------------------------------
+revoke execute on function public.apex_num(text) from public, anon, authenticated;
+revoke execute on function public.apex_flag(text) from public, anon, authenticated;
+revoke execute on function public.apex_day(text) from public, anon, authenticated;
+revoke execute on function public.apex_record_date(jsonb) from public, anon, authenticated;
 revoke execute on function public.apex_metric(uuid, text, date, date) from public, anon, authenticated;
 revoke execute on function public.apex_player_level(uuid) from public, anon, authenticated;
 revoke execute on function public.apex_credit(uuid, int, text, text, text) from public, anon, authenticated;
@@ -448,7 +518,23 @@ insert into public.challenge_defs (id, cadence, domain, title, description, metr
   ('m-run-100',       'milestone', 'fitness', 'Hundred kilometres',   'Run 100 km in total.',                     'run_km', 100,          'hard',   120, 'analytics-endurance', 4),
   ('m-football-1000', 'milestone', 'fitness', 'A thousand minutes',   'Play 1,000 minutes of football.',          'football_minutes', 1000, 'hard', 120, 'analytics-football', 5),
   ('m-rest-10',       'milestone', 'fitness', 'Smart recovery',       'Log 10 planned rest days.',                'rest_days', 10,        'easy',   40,  null, 6),
-  ('m-habit-100',     'milestone', 'habits',  'Hundred check-ins',    'Complete 100 habit check-ins.',            'habit_checkins', 100,  'medium', 80,  null, 1)
+  ('m-habit-100',     'milestone', 'habits',  'Hundred check-ins',    'Complete 100 habit check-ins.',            'habit_checkins', 100,  'medium', 80,  null, 1),
+  -- 5.7: tests and tasks. Tests are weekly (not a daily activity).
+  ('d-tasks-3',      'daily',     'tasks', 'Clear three',          'Tick off 3 tasks today.',                         'tasks_done', 3,  'easy',   5,  null, 1),
+  ('d-tasks-5',      'daily',     'tasks', 'Productive day',       'Tick off 5 tasks today.',                         'tasks_done', 5,  'medium', 10, null, 2),
+  -- weekly: one tests and one tasks challenge each week
+  ('w-tests-1',      'weekly',    'tests', 'Test yourself',        'Record at least one test this week.',             'tests_logged', 1, 'easy',  20, null, 1),
+  ('w-tests-2',      'weekly',    'tests', 'Two papers',           'Record 2 tests this week.',                       'tests_logged', 2, 'medium', 35, null, 2),
+  ('w-tests-subj-2', 'weekly',    'tests', 'Spread the checks',    'Record tests in 2 different subjects this week.', 'test_subjects', 2, 'medium', 35, null, 3),
+  ('w-tasks-15',     'weekly',    'tasks', 'Fifteen done',         'Tick off 15 tasks this week.',                    'tasks_done', 15, 'medium', 30, null, 1),
+  ('w-task-days-5',  'weekly',    'tasks', 'Five busy days',       'Tick off tasks on 5 different days this week.',   'task_days', 5,   'medium', 30, null, 2),
+  -- milestones
+  ('m-tests-10',     'milestone', 'tests', 'Ten tests',            'Record 10 tests.',                                'tests_logged', 10, 'medium', 60,  null, 1),
+  ('m-tests-50',     'milestone', 'tests', 'Fifty tests',          'Record 50 tests.',                                'tests_logged', 50, 'hard',   150, null, 2),
+  ('m-tasks-100',    'milestone', 'tasks', 'Hundred tasks',        'Tick off 100 tasks.',                             'tasks_done', 100,  'medium', 60,  null, 1)
 on conflict (id) do update set cadence = excluded.cadence, domain = excluded.domain, title = excluded.title,
   description = excluded.description, metric = excluded.metric, target = excluded.target, difficulty = excluded.difficulty,
   reward = excluded.reward, unlocks = excluded.unlocks, sort = excluded.sort, active = true;
+
+-- Make the API notice replaced functions straight away.
+notify pgrst, 'reload schema';

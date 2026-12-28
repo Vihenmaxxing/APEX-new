@@ -255,7 +255,9 @@ revoke select on public.sync_records from anon;
 create or replace function public.apex_sync_collection_ok(c text)
 returns boolean language sql immutable set search_path = '' as $$
   select c = any (array['doc','study','tasks','habits','habitLogs','fitness','xpLedger',
-                        'testScores','financeTx','specialDays','quotes'])
+                        'testScores','financeTx','specialDays','quotes',
+                        -- 5.7: daily targets, their check-offs, monthly study targets
+                        'targets','targetLog','monthTargets'])
 $$;
 
 -- Push local changes. p_changes is an array of
@@ -485,3 +487,96 @@ grant execute on function public.backup_create(jsonb, text, text, text, text, js
 grant execute on function public.backup_list() to authenticated;
 grant execute on function public.backup_get(uuid) to authenticated;
 grant select on public.profiles, public.sync_records, public.cloud_backups to authenticated;
+
+-- =====================================================================
+-- 5.7 — PYQ LIBRARY FROM A GOOGLE DRIVE FOLDER
+--
+-- Every device reads the shared Drive folder itself (it is public: "Anyone
+-- with the link can view"), so new, changed and deleted files appear without
+-- any command. The server keeps only what must be shared and protected:
+--   apex_settings   public settings, such as the PYQ folder (admin writes)
+--   apex_admins     who may change them (you add yourself once, below)
+--   pyq_overrides   corrections to a paper's details, by Drive file id
+-- Nothing here touches player data. Safe to run again.
+--
+-- Make yourself the admin (once, with your own username):
+--   insert into public.apex_admins (user_id)
+--   select user_id from public.profiles where username = 'YOUR_USERNAME'
+--   on conflict do nothing;
+-- =====================================================================
+create table if not exists public.apex_admins (
+  user_id  uuid primary key references auth.users (id) on delete cascade,
+  added_at timestamptz not null default now()
+);
+alter table public.apex_admins enable row level security;
+revoke all on public.apex_admins from anon, authenticated;
+
+create table if not exists public.apex_settings (
+  key        text primary key check (key ~ '^[a-z0-9_]{2,40}$'),
+  value      text not null check (length(value) <= 500),
+  updated_at timestamptz not null default now()
+);
+alter table public.apex_settings enable row level security;
+drop policy if exists "settings: anyone reads" on public.apex_settings;
+create policy "settings: anyone reads" on public.apex_settings for select to anon, authenticated using (true);
+revoke insert, update, delete on public.apex_settings from anon, authenticated;
+grant select on public.apex_settings to anon, authenticated;
+
+create table if not exists public.pyq_overrides (
+  drive_file_id text primary key check (drive_file_id ~ '^[A-Za-z0-9_-]{10,200}$'),
+  exam          text check (length(exam) <= 60),
+  year          int  check (year between 1950 and 2100),
+  subject       text check (length(subject) <= 60),
+  topic         text check (length(topic) <= 80),
+  title         text check (length(title) <= 160),
+  hidden        boolean not null default false,
+  updated_at    timestamptz not null default now()
+);
+alter table public.pyq_overrides enable row level security;
+drop policy if exists "pyq overrides: anyone reads" on public.pyq_overrides;
+create policy "pyq overrides: anyone reads" on public.pyq_overrides for select to anon, authenticated using (true);
+revoke insert, update, delete on public.pyq_overrides from anon, authenticated;
+grant select on public.pyq_overrides to anon, authenticated;
+
+create or replace function public.apex_is_admin()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.apex_admins where user_id = auth.uid())
+$$;
+
+-- Saves a public setting. Only the PYQ folder is accepted, as a Drive folder id.
+create or replace function public.apex_set_setting(p_key text, p_value text)
+returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+begin
+  if not public.apex_is_admin() then return jsonb_build_object('ok', false, 'reason', 'not_admin'); end if;
+  if p_key <> 'pyq_folder_id' then return jsonb_build_object('ok', false, 'reason', 'unknown_setting'); end if;
+  if coalesce(p_value, '') !~ '^[A-Za-z0-9_-]{10,200}$' then return jsonb_build_object('ok', false, 'reason', 'invalid'); end if;
+  insert into public.apex_settings (key, value) values (p_key, p_value)
+  on conflict (key) do update set value = excluded.value, updated_at = now();
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- Corrects a paper's details (or hides it). Empty values clear a correction,
+-- so the detail read from the folder is used again.
+create or replace function public.pyq_set_override(p_file text, p_exam text, p_year int, p_subject text,
+                                                   p_topic text, p_title text, p_hidden boolean)
+returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+begin
+  if not public.apex_is_admin() then return jsonb_build_object('ok', false, 'reason', 'not_admin'); end if;
+  if coalesce(p_file, '') !~ '^[A-Za-z0-9_-]{10,200}$' then return jsonb_build_object('ok', false, 'reason', 'invalid'); end if;
+  if p_year is not null and p_year not between 1950 and 2100 then return jsonb_build_object('ok', false, 'reason', 'invalid_year'); end if;
+  insert into public.pyq_overrides (drive_file_id, exam, year, subject, topic, title, hidden)
+  values (p_file, nullif(btrim(p_exam), ''), p_year, nullif(btrim(p_subject), ''), nullif(btrim(p_topic), ''),
+          nullif(btrim(p_title), ''), coalesce(p_hidden, false))
+  on conflict (drive_file_id) do update set exam = excluded.exam, year = excluded.year, subject = excluded.subject,
+    topic = excluded.topic, title = excluded.title, hidden = excluded.hidden, updated_at = now();
+  return jsonb_build_object('ok', true);
+end $$;
+
+revoke execute on function public.apex_is_admin() from public;
+revoke execute on function public.apex_set_setting(text, text) from public;
+revoke execute on function public.pyq_set_override(text, text, int, text, text, text, boolean) from public;
+grant execute on function public.apex_is_admin() to anon, authenticated;
+grant execute on function public.apex_set_setting(text, text) to authenticated;
+grant execute on function public.pyq_set_override(text, text, int, text, text, text, boolean) to authenticated;
+
+notify pgrst, 'reload schema';
