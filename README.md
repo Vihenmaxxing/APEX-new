@@ -1,4 +1,13 @@
-# APEX 5.6 — Study Command Centre
+# APEX 5.7 — Study Command Centre
+
+## APEX 5.7
+
+Rewards repaired; Daily and Monthly Targets, a digital clock, reminders with
+Windows notifications and pinned countdowns on Home; an Analytics page;
+advanced search; goal-based test verdicts and a percentage calculator; a
+quotes window; wallpaper; and a PYQ library that reads your Google Drive
+folder by itself. **Set-up steps, database changes and the test report:
+docs/CHANGELOG-5.7.md** (see "Installing 5.7" at the end).
 
 ## APEX 5.6
 
