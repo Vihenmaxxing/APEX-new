@@ -47,7 +47,8 @@ export function driveId(input) {
 async function api(method, path, body, extra = {}) {
   const res = await fetch(URL_ + "/rest/v1/" + path, {
     method,
-    headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json", Prefer: "return=representation", ...extra },
+    /* Newer secret keys (sb_secret_…) are not JWTs and go in apikey only. */
+    headers: { apikey: KEY, ...(/^eyJ/.test(KEY) ? { Authorization: "Bearer " + KEY } : {}), "Content-Type": "application/json", Prefer: "return=representation", ...extra },
     body: body === undefined ? undefined : JSON.stringify(body)
   });
   const text = await res.text();
