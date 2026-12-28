@@ -114,7 +114,9 @@
       repeat: raw.repeat === "yearly" ? "yearly" : "once",
       createdAt: raw.createdAt || new Date().toISOString(),
       updatedAt: raw.updatedAt || raw.createdAt || new Date().toISOString(),
-      ...(raw.source ? { source: String(raw.source) } : {})
+      ...(raw.source ? { source: String(raw.source) } : {}),
+      /* 5.7: pinned to Home (at most three), each with its own colour */
+      ...(raw.pinned ? { pinned: true, pinColor: /^#[0-9a-f]{6}$/i.test(raw.pinColor || "") ? raw.pinColor : "#3678ff", pinnedAt: raw.pinnedAt || raw.updatedAt || new Date().toISOString() } : {})
     };
   }
   function load() {
@@ -223,15 +225,63 @@
     }
     render();
   }
-  function remove(id) {
+  async function remove(id) {
     const item = items.find(i => i.id === id); if (!item) return;
-    if (!confirm(`Delete “${item.title}” permanently?`)) return;
+    const ok = await ApexDialog.confirm({ title: "Delete this special day?", danger: true, confirmLabel: "Delete",
+      message: "It is removed from Special Days on every device. This cannot be undone.",
+      record: { label: item.title, lines: [`${item.date} · ${item.category || item.type || "Event"}${item.repeat === "yearly" ? " · every year" : ""}`, item.description] } });
+    if (!ok) return;
     const before = items;
     items = items.filter(i => i.id !== id);
     if (!save()) { items = before; $("sdMsg").textContent = "Could not delete it. Nothing was changed."; return; }
     if (editingId === id) resetForm();
     $("sdMsg").textContent = `Deleted “${item.title}”.`;
     render();
+  }
+
+  /* ---------- pinning (5.7): at most three, shown as countdowns on Home ---------- */
+  const PIN_COLOURS = ["#3678ff", "#ef3340", "#35cf88", "#ffb547", "#a78bfa", "#43d9e8", "#f15bb5"];
+  const MAX_PINS = 3;
+  async function togglePin(id) {
+    load();
+    const item = items.find(i => i.id === id); if (!item) return;
+    const now = new Date().toISOString();
+    if (item.pinned) {
+      delete item.pinned; delete item.pinColor; delete item.pinnedAt; item.updatedAt = now;
+      if (!save()) { ApexDialog.notify("Could not unpin it. Nothing was changed.", "bad"); load(); return; }
+      ApexDialog.notify(`Unpinned “${item.title}”.`, "ok");
+    } else {
+      const pinned = items.filter(i => i.pinned);
+      if (pinned.length >= MAX_PINS) {
+        const drop = await ApexDialog.choose({ title: "Three days are already pinned",
+          message: `Home shows up to ${MAX_PINS} countdowns. Unpin one to make room for “${item.title}”.`,
+          options: pinned.map(p => ({ value: p.id, label: `Unpin ${p.title}` })) });
+        if (!drop) return;
+        load();
+        const old = items.find(i => i.id === drop); if (old) { delete old.pinned; delete old.pinColor; delete old.pinnedAt; old.updatedAt = now; }
+      }
+      const used = new Set(items.filter(i => i.pinned && i.id !== id).map(i => i.pinColor));
+      const v = await ApexDialog.form({ title: "Pin to Home", record: { label: item.title, lines: [item.date] },
+        fields: [{ name: "colour", label: "Colour", type: "select", value: PIN_COLOURS.find(c => !used.has(c)) || PIN_COLOURS[0],
+                   options: PIN_COLOURS.map(c => ({ value: c, label: { "#3678ff": "Blue", "#ef3340": "Red", "#35cf88": "Green", "#ffb547": "Amber", "#a78bfa": "Violet", "#43d9e8": "Cyan", "#f15bb5": "Pink" }[c] })) }],
+        confirmLabel: "Pin" });
+      if (!v) { load(); return; }
+      const cur = items.find(i => i.id === id); if (!cur) return;
+      cur.pinned = true; cur.pinColor = v.colour; cur.pinnedAt = now; cur.updatedAt = now;
+      if (!save()) { ApexDialog.notify("Could not pin it. Nothing was changed.", "bad"); load(); return; }
+      ApexDialog.notify(`Pinned “${item.title}” to Home.`, "ok");
+    }
+    render();
+    try { window.dispatchEvent(new CustomEvent("apex:specialdays-changed")); } catch (e) {}
+  }
+  function setPinColour(id, colour) {
+    load();
+    const item = items.find(i => i.id === id);
+    if (!item || !item.pinned || !/^#[0-9a-f]{6}$/i.test(colour)) return false;
+    item.pinColor = colour; item.updatedAt = new Date().toISOString();
+    const ok = save(); render();
+    try { window.dispatchEvent(new CustomEvent("apex:specialdays-changed")); } catch (e) {}
+    return ok;
   }
 
   /* ---------- rendering ---------- */
@@ -248,7 +298,10 @@
     body.appendChild(mk("p", "sd-meta", bits.join(" · ")));
     if (item.description) body.appendChild(mk("p", "sd-desc", item.description));
     const actions = mk("div", "sd-actions");
-    actions.append(button("Edit", "secondary", () => startEdit(item.id)), button("Delete", "record-delete", () => remove(item.id)));
+    const pin = button(item.pinned ? "Unpin" : "Pin to Home", "secondary sd-pin" + (item.pinned ? " on" : ""), () => togglePin(item.id));
+    pin.setAttribute("aria-pressed", String(!!item.pinned));
+    if (item.pinned) { const dot = mk("i", "sd-pin-dot"); dot.style.background = item.pinColor; pin.prepend(dot); }
+    actions.append(pin, button("Edit", "secondary", () => startEdit(item.id)), button("Delete", "record-delete", () => remove(item.id)));
     r.append(count, body, actions);
     return r;
   }
@@ -271,6 +324,7 @@
   function render() {
     if (!$("sdList")) return;
     load();
+    try { if (window.ApexHome) ApexHome.renderPinned(); } catch (e) {}
     const up = upcomingSorted(), past = pastSorted();
     renderHero(up);
     const list = $("sdList"); list.replaceChildren();
@@ -327,7 +381,8 @@
   }
 
   window.ApexSpecialDays = {
-    render, nextOccurrence, daysUntil, parseKey, countdownText,
+    render, nextOccurrence, daysUntil, parseKey, countdownText, togglePin, setPinColour, PIN_COLOURS, MAX_PINS,
+    pinned: () => (load(), items.filter(i => i.pinned).sort((a, b) => String(a.pinnedAt).localeCompare(String(b.pinnedAt)))),
     list: () => (load(), items.slice()), upcoming: upcomingSorted, migrateFromCalendar,
     KEY, META_KEY
   };

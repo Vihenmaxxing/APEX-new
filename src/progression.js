@@ -1,5 +1,5 @@
 /* ==========================================
-   APEX 5.6 — APEX REWARDS: credits, challenges, the Apex Store
+   APEX 5.6 / 5.7 — APEX REWARDS: credits, challenges, the Apex Store
 
    The server owns every number here (supabase/apex-progression.sql). This
    file only displays what the server sends, asks it to claim a challenge or
@@ -11,6 +11,26 @@
      apexAppIcon           the app icon in use on this device
    Editing the cache changes nothing on the server; at most it changes what
    this one device shows until the next refresh replaces it.
+
+   5.7 — WHY REWARDS DID NOT LOAD, AND WHAT CHANGED
+     * The cached answer was tied to the Player ID from the profile. Until the
+       profile had loaded (or whenever loading it failed) the Rewards page
+       treated the cache as another player's and showed nothing. It is now
+       tied to the signed-in account's id, which the session always has.
+     * Rewards were only fetched when the page was opened or when another
+       device's records arrived. They now load when you sign in, when the
+       device is linked, at start-up, after every completed sync, and when
+       APEX comes back online or to the foreground.
+     * A refresh requested while one was running was dropped; it now runs
+       straight afterwards.
+     * Anonymous requests (the Store catalogue) sent the key as a bearer
+       token, which newer Supabase keys (sb_publishable_…) are not; see
+       cloud.js.
+     * Claiming pushed nothing first, so a challenge finished a moment ago
+       showed "Not finished yet". Claiming now syncs first, and a button
+       cannot be pressed twice.
+     * The page shows real loading, empty and error states, with the server's
+       message and a Retry button, instead of an empty screen.
    ========================================== */
 (() => {
   const CACHE = "apexProgressionCache", STYLE_KEY = "apexUiStyle", ICON_KEY = "apexAppIcon";
@@ -20,16 +40,28 @@
   const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch (e) { return "UTC"; } };
   const cloud = () => window.ApexCloud;
   const ready = () => !!(cloud() && cloud().enabled && cloud().status().signedIn && cloud().linkState() === "linked");
+  const signedInId = () => { try { return (cloud() && cloud().userId && cloud().userId()) || null; } catch (e) { return null; } };
   const online = () => navigator.onLine !== false;
 
   /* ---------- cache ---------- */
   function readCache() { try { const c = JSON.parse(localStorage.getItem(CACHE) || "null"); return c && typeof c === "object" ? c : {}; } catch (e) { return {}; } }
   function writeCache(c) { try { localStorage.setItem(CACHE, JSON.stringify(c)); } catch (e) {} }
-  const currentUser = () => { const p = cloud() && cloud().profile(); return (p && p.player_id) || null; };
+  /* The cache belongs to one account: the signed-in user's id, which the
+     session carries from the moment of sign-in (the profile may not have
+     loaded yet). Never show another player's credits. */
   function data() {
-    const c = readCache();
-    if (!c.data || !c.player || c.player !== currentUser()) return null;     // never show another player's credits
+    const c = readCache(), me = signedInId();
+    if (!c.data || !c.user || !me || c.user !== me || !ready()) return null;
     return c.data;
+  }
+  /* The server's answer, checked before it is cached or drawn, so a partial
+     answer can never break the page. */
+  function clean(d) {
+    if (!d || typeof d !== "object") throw new Error("The server sent an empty answer.");
+    const list = x => (Array.isArray(x) ? x.filter(c => c && typeof c === "object" && c.id) : []);
+    return { ...d, balance: Math.max(0, Number(d.balance) || 0), level: Math.max(1, Number(d.level) || 1),
+             daily: list(d.daily), weekly: list(d.weekly), milestones: list(d.milestones),
+             owned: Array.isArray(d.owned) ? d.owned : [], ledger: Array.isArray(d.ledger) ? d.ledger : [] };
   }
   const owns = id => { const d = data(); return !!(d && (d.owned || []).some(o => o.id === id)); };
 
@@ -57,6 +89,7 @@
   const pref = k => { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } };
   const setPref = (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) {} };
   function applySaved() {
+    if (preview) return;               // a preview stays until it ends; endPreview() re-applies
     const s = pref(STYLE_KEY), i = pref(ICON_KEY);
     applyStyle(s && owns(STYLES[s]) ? s : "");
     applyIcon(i && owns(ICONS[i]) ? i : "");
@@ -90,57 +123,97 @@
   /* ---------- talking to the server ---------- */
   const rpc = (name, args) => cloud()._internal.rpc(name, args || {});
   let catalogue = readCache().catalogue || [];
-  let message = "", tone = "", busy = false;
+  let message = "", tone = "", busy = false, pending = false;
+  /* Loading state, shown on the page: idle | loading | ready | error. */
+  const load = { state: "idle", error: "", catalogueError: "", at: 0 };
   function say(text, t) { message = text || ""; tone = t || ""; const m = $("rwMsg"); if (m) { m.textContent = message; m.dataset.tone = tone; } }
 
-  async function loadCatalogue() {
-    if (!cloud() || !cloud().enabled || !online()) return;
-    try {
-      const list = await cloud()._internal.http("GET", "/rest/v1/store_items?select=*&order=sort.asc", undefined, { auth: false });
-      if (Array.isArray(list)) { catalogue = list; const c = readCache(); c.catalogue = list; writeCache(c); }
-    } catch (e) { /* the cached catalogue is used */ }
+  let catalogueLoading = null;
+  function loadCatalogue() {
+    if (!cloud() || !cloud().enabled || !online()) return Promise.resolve();
+    if (catalogueLoading) return catalogueLoading;
+    catalogueLoading = (async () => {
+      try {
+        /* The catalogue is public. Signed in, the player's own token is used. */
+        const list = await cloud()._internal.http("GET", "/rest/v1/store_items?select=*&order=sort.asc", undefined, { auth: !!cloud().status().signedIn });
+        if (!Array.isArray(list)) throw new Error("The Store answered in an unexpected format.");
+        catalogue = list; load.catalogueError = "";
+        const c = readCache(); c.catalogue = list; writeCache(c);
+      } catch (e) { load.catalogueError = (e && e.message) || String(e); /* the cached catalogue is still used */ }
+      finally { catalogueLoading = null; }
+    })();
+    return catalogueLoading;
   }
+  const grantTried = new Set();     // one starting-grant attempt per account per session
   async function refresh(opts = {}) {
-    if (!ready() || !online()) { render(); return; }
-    if (busy && !opts.force) return;
-    busy = true;
+    if (!cloud() || !cloud().enabled) { render(); renderHeader(); return; }
+    if (!ready()) { load.state = "idle"; render(); renderHeader(); if (online()) loadCatalogue().then(() => render()); return; }
+    if (!online()) { render(); renderHeader(); return; }
+    if (busy) { pending = true; return; }               // run again as soon as this one ends
+    busy = true; pending = false;
+    const me = signedInId();
+    if (!data()) load.state = "loading";
+    render();
     try {
       await loadCatalogue();
-      let d = await rpc("my_progression", { p_tz: tz() });
+      let d = clean(await rpc("my_progression", { p_tz: tz() }));
       const synced = cloud().status().lastSync;
-      if (!d.grant_claimed && synced) {
-        const g = await rpc("claim_starting_grant", { p_tz: tz() });
-        if (g.ok && g.amount > 0) say(`Welcome to Apex Credits: ${g.amount} ◆ for your history (${g.from.study_hours} study hours, ${g.from.workouts} workouts, level ${g.from.level}).`, "ok");
-        d = await rpc("my_progression", { p_tz: tz() });
+      if (!d.grant_claimed && synced && !grantTried.has(me)) {
+        grantTried.add(me);
+        try {
+          const g = await rpc("claim_starting_grant", { p_tz: tz() });
+          if (g && g.ok && g.amount > 0) say(`Welcome to Apex Credits: ${g.amount} ◆ for your history (${g.from.study_hours} study hours, ${g.from.workouts} workouts, level ${g.from.level}).`, "ok");
+          d = clean(await rpc("my_progression", { p_tz: tz() }));
+        } catch (e) { grantTried.delete(me); console.warn("APEX rewards: starting grant", e); }
       }
-      const c = readCache(); c.player = currentUser(); c.data = d; c.at = new Date().toISOString(); writeCache(c);
+      if (signedInId() !== me) return;                    // signed out or switched while loading
+      const c = readCache(); delete c.player; c.user = me; c.data = d; c.at = new Date().toISOString(); writeCache(c);
+      load.state = "ready"; load.error = ""; load.at = Date.now();
       applySaved();
-    } catch (e) { say("Could not update your rewards: " + (e.message || e), "bad"); }
+    } catch (e) {
+      load.state = "error"; load.error = (e && e.message) || String(e);
+      console.warn("APEX rewards: could not load", e);
+    }
     finally {
       busy = false; render(); renderHeader();
+      if (pending) { pending = false; setTimeout(() => refresh(), 50); }
       /* Unlocks may have changed: redraw the analytics that depend on them. */
       try { if (typeof window.renderStudyInsights === "function") window.renderStudyInsights(); } catch (e) {}
       try { if (typeof fitTab !== "undefined" && fitTab === "advanced") renderFitness(); } catch (e) {}
     }
   }
 
-  async function claim(ch) {
+  const claiming = new Set();
+  async function claim(ch, button) {
+    if (claiming.has(ch.id)) return;                     // a second press does nothing
+    claiming.add(ch.id);
+    if (button) { button.disabled = true; button.setAttribute("aria-busy", "true"); button.textContent = "Claiming…"; }
     try {
+      /* The server counts synced records, so anything logged a moment ago is
+         sent first. */
+      try { await cloud().syncNow("claim"); } catch (e) {}
       const r = await rpc("claim_challenge", { p_id: ch.id, p_tz: tz() });
       if (r.ok) say(`+${r.reward} ◆ for “${ch.title}”.` + (r.unlocked ? ` Unlocked: ${nameOf(r.unlocked)}.` : ""), "ok");
       else say({ not_done: "Not finished yet. Sync your latest records and try again.", already_claimed: "Already claimed.", not_active: "That challenge has rotated out." }[r.reason] || "Could not claim.", "bad");
-    } catch (e) { say("Could not claim: " + (e.message || e), "bad"); }
+    } catch (e) { say("Could not claim: " + (e.message || e) + " Nothing was changed; try again.", "bad"); }
+    finally { claiming.delete(ch.id); }
     await refresh({ force: true });
   }
+  let buying = false;
   async function buy(item) {
     const d = data(); if (!d) return;
     if (d.balance < item.price) { say(`You need ${item.price - d.balance} more ◆ for ${item.name}.`, "bad"); return; }
-    if (!confirm(`Buy ${item.name} for ${item.price} ◆?\n\nYou will have ${d.balance - item.price} ◆ left.`)) return;
+    const ok = await ApexDialog.confirm({ title: `Buy ${item.name}?`, record: { label: item.name, lines: [item.description, `${item.price} ◆ · you will have ${d.balance - item.price} ◆ left`] },
+                                          confirmLabel: `Buy for ${item.price} ◆` });
+    if (!ok) return;
+    if (buying) return;
+    buying = true;
     try {
       const r = await rpc("purchase_item", { p_item: item.id });
       if (r.ok) say(`${item.name} is yours.` + (item.kind !== "analytics" ? " Press “Use” to switch to it." : " Find it under Fitness → Advanced."), "ok");
       else say({ insufficient: "Not enough credits.", owned: "You already own this.", not_for_sale: "This one can’t be bought; see how to unlock it." }[r.reason] || "Could not buy.", "bad");
-    } catch (e) { say("Could not buy: " + (e.message || e), "bad"); }
+    } catch (e) { say("Could not buy: " + (e.message || e) + " Your credits were not touched.", "bad"); }
+    finally { buying = false; }
     endPreview();
     await refresh({ force: true });
   }
@@ -184,9 +257,9 @@
     const card = h("div", "rw-card" + (done ? " is-done" : ready_ ? " is-ready" : ""));
     const top = h("div", "rw-card-top");
     top.append(h("h4", "", ch.title), h("span", "rw-pill " + ch.difficulty, ch.difficulty));
-    card.append(top, h("p", "", ch.description));
+    card.append(top, h("span", "rw-domain", ch.domain || ""), h("p", "", ch.description));
     const bar = h("div", "rw-progress"), fill = h("i");
-    fill.style.width = Math.min(100, (Number(ch.value) / Number(ch.target)) * 100) + "%";
+    fill.style.width = Math.max(0, Math.min(100, (Number(ch.value) / (Number(ch.target) || 1)) * 100)) + "%";
     bar.appendChild(fill); bar.setAttribute("role", "progressbar");
     bar.setAttribute("aria-valuemin", "0"); bar.setAttribute("aria-valuemax", String(ch.target)); bar.setAttribute("aria-valuenow", String(Math.min(ch.value, ch.target)));
     card.appendChild(bar);
@@ -196,7 +269,7 @@
     if (ch.unlocks) card.appendChild(h("p", "", `Also unlocks ${nameOf(ch.unlocks)}.`));
     const acts = h("div", "rw-actions");
     if (done) acts.appendChild(h("span", "rw-status owned", "Claimed ✓"));
-    else if (ready_) { const c = b("Claim reward", "", () => claim(ch)); c.disabled = !online(); acts.appendChild(c); }
+    else if (ready_) { const c = b(claiming.has(ch.id) ? "Claiming…" : "Claim reward", "", () => claim(ch, c)); c.disabled = !online() || claiming.has(ch.id); acts.appendChild(c); }
     card.appendChild(acts);
     return card;
   }
@@ -244,7 +317,29 @@
     card.appendChild(acts);
     return card;
   }
+  function stateBox(kind, title, text, detail) {
+    const box = h("div", "rw-state" + (kind === "error" ? " is-error" : ""));
+    box.setAttribute("role", kind === "error" ? "alert" : "status");
+    box.append(h("h4", "", title), h("p", "", text));
+    if (detail) box.appendChild(h("code", "", detail));
+    if (kind !== "loading") box.appendChild(b("Retry", "secondary", () => { load.catalogueError = ""; refresh({ force: true }); }));
+    return box;
+  }
+  function skeleton() {
+    const g = h("div", "rw-skeleton"); g.setAttribute("aria-hidden", "true");
+    for (let i = 0; i < 3; i++) g.appendChild(h("i"));
+    return g;
+  }
+  /* The page is never left blank: if drawing fails, it says so. */
   function render() {
+    try { renderPage(); }
+    catch (e) {
+      console.error("APEX rewards: could not draw the page", e);
+      const root = $("rewardsRoot"); if (!root) return;
+      root.replaceChildren(stateBox("error", "The Rewards page could not be drawn", "Nothing was changed on your account. Press Retry; if it keeps happening, please report this message:", (e && e.message) || String(e)));
+    }
+  }
+  function renderPage() {
     const root = $("rewardsRoot"); if (!root) return;
     const d = data();
     root.replaceChildren();
@@ -262,28 +357,50 @@
     const note = h("p", "muted-small rw-note");
     if (!cloud() || !cloud().enabled) note.textContent = "Apex Credits need an APEX account, which is not set up in this copy. You can still browse and preview the Store.";
     else if (!cloud().status().signedIn) { note.textContent = "Sign in to earn and spend Apex Credits. You can still browse and preview the Store. "; note.appendChild(b("Sign in", "secondary", () => { apexOpenPage("settings"); })); }
-    else if (cloud().linkState() !== "linked") note.textContent = "Finish linking this device in Settings → Account & sync to see your credits.";
-    else if (!online()) note.textContent = "Offline — showing your last update. Claiming and buying need a connection.";
-    else { const c = readCache(); note.textContent = c.at ? `Updated ${new Date(c.at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}. Challenges count your synced records.` : "Loading…"; }
+    else if (cloud().linkState() !== "linked") { note.textContent = "Finish linking this device in Settings → Account & sync to see your credits. "; note.appendChild(b("Open Account & sync", "secondary", () => { apexOpenPage("settings"); })); }
+    else if (!online()) note.textContent = d ? "Offline. Showing your last update; claiming and buying need a connection." : "Offline. Your rewards load when APEX is back online.";
+    else if (load.state === "loading" && !d) note.textContent = "Loading your rewards…";
+    else { const c = readCache(); if (d && c.at) { note.textContent = `Updated ${new Date(c.at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}. Challenges count your synced records. `; note.appendChild(b("Refresh", "secondary", () => refresh({ force: true }))); } }
     root.appendChild(note);
     const msg = h("p", "form-message rw-msg", message); msg.id = "rwMsg"; msg.dataset.tone = tone; msg.setAttribute("role", "status"); msg.setAttribute("aria-live", "polite");
     root.appendChild(msg);
+    if (load.state === "error" && ready()) root.appendChild(stateBox("error",
+      d ? "Could not update your rewards" : "Your rewards could not be loaded",
+      (d ? "Showing your last update. " : "") + "Nothing was changed on your account. Check your connection and try again; if this keeps happening, the server said:",
+      load.error));
 
+    if (tab === "challenges" || tab === "history") {
+      if (!d) {
+        if (ready() && online() && (load.state === "loading" || load.state === "idle")) root.appendChild(skeleton());
+        else if (!ready() || load.state !== "error") root.appendChild(h("p", "empty-state", tab === "challenges"
+          ? (cloud() && cloud().enabled && cloud().status().signedIn ? "Your challenges appear here once this device is linked and online." : "Your challenges appear here once you are signed in.")
+          : "Your history appears here once you are signed in."));
+        return;
+      }
+    }
     if (tab === "challenges") {
-      if (!d) { root.appendChild(h("p", "empty-state", "Your challenges appear here once you are signed in.")); return; }
-      root.appendChild(section("Today", d.daily.map(challengeCard), "New challenges every day, one each for study, fitness and habits."));
+      if (!d.daily.length && !d.weekly.length && !d.milestones.length) {
+        root.appendChild(stateBox("empty", "No challenges are set up on the server",
+          "The challenge list comes from supabase/apex-progression.sql. Run it in the Supabase SQL Editor (docs/CLOUD-SETUP.md), then press Retry."));
+        return;
+      }
+      root.appendChild(section("Today", d.daily.map(challengeCard), "New challenges every day, one for each area."));
       root.appendChild(section("This week", d.weekly.map(challengeCard), `Resets on Monday. Fitness challenges reward consistency and rest, never extra volume.`));
       const ms = d.milestones.slice().sort((a, z) => (z.claimable - a.claimable) || (a.claimed - z.claimed));
       root.appendChild(section("Milestones", ms.map(challengeCard), "Lifetime goals. Some also unlock Store items for free."));
     } else if (tab === "store") {
-      if (!catalogue.length) { root.appendChild(h("p", "empty-state", online() ? "Loading the Store…" : "The Store has not been loaded on this device yet.")); if (online()) loadCatalogue().then(render); return; }
+      if (!catalogue.length) {
+        if (load.catalogueError && online()) root.appendChild(stateBox("error", "The Store could not be loaded", "Nothing was changed. The server said:", load.catalogueError));
+        else if (!online()) root.appendChild(stateBox("empty", "The Store has not been loaded on this device yet", "It loads the first time APEX is online."));
+        else { root.appendChild(skeleton()); if (!catalogueLoading) loadCatalogue().then(render); }
+        return;
+      }
       [["theme", "Colour themes", "Preview any theme before you buy it; previews are never saved."],
        ["style", "UI styles", "Change the shape and feel of APEX."],
        ["icon", "App icons", "Changes the icon in the window and browser tab. On Android the home-screen icon comes in a later update; iOS and the web app cannot change their installed icon."],
        ["analytics", "Advanced analytics", "Deeper insight built from your own records. Basic analytics always stay free."]]
         .forEach(([kind, title, noteText]) => root.appendChild(section(title, catalogue.filter(i => i.kind === kind).map(itemCard), noteText)));
     } else {
-      if (!d) { root.appendChild(h("p", "empty-state", "Your history appears here once you are signed in.")); return; }
       const list = h("div", "card rw-history");
       if (!d.ledger.length) list.appendChild(h("p", "empty-state", "No credits yet. Claim a challenge to earn your first."));
       d.ledger.forEach(x => {
@@ -350,13 +467,29 @@
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wrapRouter); else wrapRouter();
     document.addEventListener("click", e => { if (e.target.closest && e.target.closest("[data-go-home],[data-open-page]:not([data-open-page='rewards'])")) endPreview(); }, true);
   })();
+  /* ---------- when rewards are (re)loaded ---------- */
   let syncedTimer = null;
-  window.addEventListener("apex:synced", () => { clearTimeout(syncedTimer); syncedTimer = setTimeout(() => refresh(), 1200); });
-  window.addEventListener("online", () => refresh());
-  if (cloud()) cloud().onStatus(s => { if (s.state === "signedout") { renderHeader(); render(); } });
+  const soon = (ms = 700) => { clearTimeout(syncedTimer); syncedTimer = setTimeout(() => refresh(), ms); };
+  window.addEventListener("apex:synced", () => soon());
+  window.addEventListener("apex:sync-complete", () => soon());
+  window.addEventListener("online", () => soon(300));
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && ready() && Date.now() - load.at > 60000) soon(1500); });
+  /* Signing in, linking the device, signing out or switching player. */
+  let lastKey = null;
+  if (cloud()) cloud().onStatus(st => {
+    const key = `${!!st.signedIn}|${!!st.linked}|${signedInId() || ""}`;
+    if (key === lastKey) return;
+    const before = lastKey; lastKey = key;
+    if (!st.signedIn || !st.linked) { load.state = "idle"; load.error = ""; if (before !== null) { message = ""; tone = ""; } endPreview(); applySaved(); renderHeader(); render(); return; }
+    message = ""; tone = ""; soon(200);
+  });
 
   window.ApexProgression = { refresh, render, owns, data, showTab: t => { tab = t; render(); }, startPreview, endPreview, use, buy, claim,
-                             applySaved, _fmt: fmt };
-  window.renderRewards = () => { render(); refresh(); };
+                             applySaved, _fmt: fmt, _load: load };
+  window.renderRewards = () => {
+    render(); refresh();
+    /* Count anything logged since the last sync. */
+    if (ready() && online()) { try { cloud().syncNow("rewards"); } catch (e) {} }
+  };
   applySaved(); renderHeader();
 })();

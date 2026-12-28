@@ -94,9 +94,23 @@ function renderTasks() {
         const label = el("span", "task-label", task.text);
         label.addEventListener("click", () => { setTaskCompleted(index, !tasks[index].completed); });
         const edit = el("button", "task-edit", "Edit"); edit.type = "button";
-        edit.addEventListener("click", () => { const t = prompt("Edit task:", task.text); if (t === null || !t.trim()) return; tasks[index].text = t.trim(); saveTasks(); renderTasks(); });
-        const del = el("button", "record-delete", "×"); del.type = "button";
-        del.addEventListener("click", () => { tasks.splice(index, 1); saveTasks(); renderTasks(); });
+        edit.addEventListener("click", async () => {
+            const v = await ApexDialog.form({ title: "Edit task", record: { label: task.text, lines: [task.completed ? "Completed" : "Not completed yet"] },
+                                              fields: [{ name: "text", label: "Task", value: task.text, required: true, maxlength: 300 }] });
+            if (!v) return;
+            const i = tasks.findIndex(t => t.id === task.id); if (i < 0) return;
+            tasks[i].text = v.text; tasks[i].updatedAt = new Date().toISOString(); saveTasks(); renderTasks();
+            ApexDialog.notify("Task updated.", "ok");
+        });
+        const del = el("button", "record-delete", "×"); del.type = "button"; del.setAttribute("aria-label", "Delete task");
+        del.addEventListener("click", async () => {
+            const ok = await ApexDialog.confirm({ title: "Delete this task?", danger: true, confirmLabel: "Delete task",
+                                                  record: { label: task.text, lines: [task.completed ? "Completed" : "Not completed yet"] } });
+            if (!ok) return;
+            const i = tasks.findIndex(t => t.id === task.id); if (i < 0) return;
+            tasks.splice(i, 1); saveTasks(); renderTasks();
+            ApexDialog.notify("Task deleted.", "ok");
+        });
         const acts = el("div", "task-row-actions"); acts.append(edit, del);
         li.append(box, label, acts); taskList.appendChild(li);
     });
@@ -109,6 +123,10 @@ function setTaskCompleted(index, completed) {
     const task = tasks[index]; if (!task) return;
     const wasCompleted = !!task.completed;
     task.completed = !!completed;
+    /* 5.7: the day a task was ticked off, so it can count towards that day's
+       targets and rewards. Unticking removes it. */
+    if (task.completed && !wasCompleted) task.doneDay = localDateKey();
+    else if (!task.completed) delete task.doneDay;
     saveTasks(); renderTasks();
     if (task.completed && !wasCompleted && window.APEXXP) {
         window.APEXXP.task(task);
@@ -243,7 +261,8 @@ studyType.addEventListener("change",updateStudyTypeHint);
 addStudyButton.addEventListener("click",async()=>{
     const subject=studySubject.value,chapter=studyChapter.value.trim(),minutes=Number(studyDuration.value),date=studyDate.value,type=studyType.value,notes=studyNotes.value.trim();
     if(!chapter){studyMessage.textContent="Enter a chapter or topic.";return;}if(!Number.isInteger(minutes)||minutes<1||minutes>1440){studyMessage.textContent="Enter a duration between 1 and 1440 minutes.";return;}if(!date){studyMessage.textContent="Select a study date.";return;}
-    const record={subject,chapter,minutes,date,type,notes,createdAt:new Date().toISOString()};addStudyButton.disabled=true;addStudyButton.textContent="Saving...";const saved=await saveStudyRecord(record);addStudyButton.disabled=false;addStudyButton.textContent="Save study record";
+    const chapterBox=document.getElementById("studyChapterDone");
+    const record={subject,chapter,minutes,date,type,notes,createdAt:new Date().toISOString()};if(chapterBox&&chapterBox.checked)record.chapterDone=true;addStudyButton.disabled=true;addStudyButton.textContent="Saving...";const saved=await saveStudyRecord(record);addStudyButton.disabled=false;addStudyButton.textContent="Save study record";
     if(!saved){studyMessage.textContent="Could not save this record.";return;}
     /* XP: the saved record carries its own storage id, which keys the award. */
     const chapterDone=document.getElementById("studyChapterDone"),finished=!!(chapterDone&&chapterDone.checked);
@@ -351,6 +370,8 @@ function studyEditor(r){
     f.date=field("Date",Object.assign(el("input"),{type:"date",value:r.date||""}));
     f.type=field("Study type",studyOptionsFrom(studyType,r.type));
     f.notes=field("Notes",Object.assign(el("textarea"),{value:r.notes||"",rows:2}));
+    /* 5.7: chapter completion is kept on the record, so monthly targets and analytics can date it. */
+    const doneWrap=el("label","study-edit-field study-edit-check");f.done=Object.assign(el("input"),{type:"checkbox",checked:!!r.chapterDone});doneWrap.append(f.done,el("span","","I finished this chapter"));form.appendChild(doneWrap);
     const msg=el("p","study-edit-msg");msg.setAttribute("role","status");
     const actions=el("div","study-edit-actions");
     actions.append(btn("Save changes","",async()=>{
@@ -358,13 +379,13 @@ function studyEditor(r){
         if(!chapter){msg.textContent="Enter a chapter or topic.";return;}
         if(!Number.isInteger(minutes)||minutes<1||minutes>1440){msg.textContent="Enter a duration between 1 and 1440 minutes.";return;}
         if(!date){msg.textContent="Select a date.";return;}
-        const ok=await updateStudyRecord(r.id,{subject:f.subject.value,chapter,minutes,date,type:f.type.value,notes:f.notes.value.trim()});
+        const ok=await updateStudyRecord(r.id,{subject:f.subject.value,chapter,minutes,date,type:f.type.value,notes:f.notes.value.trim(),chapterDone:!!f.done.checked});
         if(!ok){msg.textContent="Could not save the changes. The original record is unchanged.";return;}
         editingStudyId=null;studyMessage.textContent="Study record updated.";renderAnalytics();
     }),btn("Cancel","secondary",()=>{editingStudyId=null;renderStudyRecords();}));
     form.append(actions,msg);return form;
 }
-function renderStudyRecords(){const box=document.getElementById("studyRecords");box.replaceChildren();const list=[...studyRecords].sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.createdAt||"").localeCompare(String(a.createdAt||"")));if(!list.length){box.appendChild(el("p","empty-state","No study records yet. Log your first session above."));return;}list.slice(0,30).forEach(r=>{const row=el("div","record-row");if(editingStudyId===r.id){row.classList.add("is-editing");row.appendChild(studyEditor(r));box.appendChild(row);return;}const details=el("div","record-details"),title=el("strong","",`${r.subject} — ${r.chapter}`),meta=el("p","",`${r.date} · ${r.type||"Learning"} · ${formatStudyTime(Number(r.minutes))}`),actions=el("div","record-actions"),edit=el("button","secondary record-edit","Edit"),del=el("button","record-delete","Delete");details.append(title,meta);if(r.notes)details.appendChild(el("p","record-notes",r.notes));edit.type="button";edit.addEventListener("click",()=>{editingStudyId=r.id;renderStudyRecords();});del.type="button";del.addEventListener("click",()=>{if(confirm(`Delete “${r.subject} — ${r.chapter}” (${formatStudyTime(Number(r.minutes))}) permanently?`))deleteRecord(r.id);});actions.append(edit,del);row.append(details,actions);box.appendChild(row);});}
+function renderStudyRecords(){const box=document.getElementById("studyRecords");box.replaceChildren();const list=[...studyRecords].sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.createdAt||"").localeCompare(String(a.createdAt||"")));if(!list.length){box.appendChild(el("p","empty-state","No study records yet. Log your first session above."));return;}list.slice(0,30).forEach(r=>{const row=el("div","record-row");if(editingStudyId===r.id){row.classList.add("is-editing");row.appendChild(studyEditor(r));box.appendChild(row);return;}const details=el("div","record-details"),title=el("strong","",`${r.subject} — ${r.chapter}`),meta=el("p","",`${r.date} · ${r.type||"Learning"} · ${formatStudyTime(Number(r.minutes))}${r.chapterDone?" · chapter finished":""}`),actions=el("div","record-actions"),edit=el("button","secondary record-edit","Edit"),del=el("button","record-delete","Delete");details.append(title,meta);if(r.notes)details.appendChild(el("p","record-notes",r.notes));edit.type="button";edit.addEventListener("click",()=>{editingStudyId=r.id;renderStudyRecords();});del.type="button";del.addEventListener("click",async()=>{const ok=await ApexDialog.confirm({title:"Delete this study record?",danger:true,confirmLabel:"Delete record",message:"It is removed from your study totals and analytics on every device. This cannot be undone.",record:{label:`${r.subject} — ${r.chapter}`,lines:[`${r.date} · ${r.type||"Learning"} · ${formatStudyTime(Number(r.minutes))}`,r.notes]}});if(ok)deleteRecord(r.id);});actions.append(edit,del);row.append(details,actions);box.appendChild(row);});}
 function renderStatistics(){
     const only=studyOnlyRecords();
     const total=only.reduce((s,r)=>s+Number(r.minutes||0),0),weekly=getLastSevenDays().reduce((s,d)=>s+getDailyMinutes(d.key),0),subjects={};
@@ -407,22 +428,17 @@ function showDailyQuote(){
    Reads the file as UTF-8, stores the parsed CONTENT, and never needs the
    original file again. Merging is the default so an import cannot silently
    destroy the quotes already there. */
-if(quoteFile)quoteFile.addEventListener("change",()=>{
+if(quoteFile)quoteFile.addEventListener("change",async()=>{
   const file=quoteFile.files&&quoteFile.files[0];
   const msg=$("quoteMessage");
   if(!file)return;
   const existing=ApexQuotes.loadPersonal().length;
   let mode="merge";
   if(existing>0){
-    mode=confirm(
-      `You already have ${existing} personal quote${existing===1?"":"s"}.\n\n`+
-      `OK  — add the new file to them (keeps everything)\n`+
-      `Cancel — replace your personal quotes with this file\n\n`+
-      `Either way the ${ApexQuotes.BUILTIN.length} built-in quotes are kept.`
-    )?"merge":"replace";
-    if(mode==="replace"&&!confirm(`Replace all ${existing} personal quotes with this file?\n\nThis cannot be undone from here, though your last daily backup still has them.`)){
-      quoteFile.value="";if(msg)msg.textContent="Import cancelled. Nothing was changed.";return;
-    }
+    mode=await ApexDialog.choose({title:"Import quotes",message:`You already have ${existing} personal quote${existing===1?"":"s"}. Either way the ${ApexQuotes.BUILTIN.length} built-in quotes are kept.`,
+      options:[{value:"merge",label:"Add to my quotes",hint:"keeps everything you have",primary:true},{value:"replace",label:"Replace my quotes",hint:"your personal quotes are replaced by the file",danger:true}]});
+    if(mode==="replace"&&!(await ApexDialog.confirm({title:`Replace all ${existing} personal quotes?`,danger:true,confirmLabel:"Replace",message:"This cannot be undone from here, though your last daily backup still has them."})))mode=null;
+    if(!mode){quoteFile.value="";if(msg)msg.textContent="Import cancelled. Nothing was changed.";return;}
   }
   const reader=new FileReader();
   reader.onload=()=>{
@@ -489,11 +505,10 @@ function renderWeek(){
   box.append(el("p","muted-small",`Week completion: ${pct(w.d,w.t)}%  ·  ${w.d} of ${w.t} tracked check-offs`),legend([["hc-done","Done","✓"],["hc-missed","Missed","✕"],["hc-empty","Not tracked yet / future"]]));
 }
 function persistHabits(){saveHabits();renderHabits();}
-function editHabit(h){const name=prompt("Habit name:",h.name);if(name===null)return;if(!name.trim()){alert("Habit name cannot be empty.");return;}const d=prompt("Description (optional):",h.description||"");if(d===null)return;h.name=name.trim();h.description=d.trim();persistHabits();}
-function askDelete(h){const dlg=$("confirmDialog");$("confirmText").textContent=`Permanently delete “${h.name}” and all of its check-off history? This cannot be undone.`;dlg.dataset.id=h.id;if(typeof dlg.showModal==="function")dlg.showModal();else if(confirm($("confirmText").textContent))doDelete(h.id);}
+async function editHabit(h){const v=await ApexDialog.form({title:"Edit habit",record:{label:h.name,lines:[h.description]},fields:[{name:"name",label:"Habit name",value:h.name,required:true,maxlength:80},{name:"description",label:"Description",type:"textarea",value:h.description||"",maxlength:300}]});if(!v)return;h.name=v.name;h.description=String(v.description||"").trim();persistHabits();ApexDialog.notify("Habit updated.","ok");}
+async function askDelete(h){const logs=habitLogs.filter(l=>l.habitId===h.id&&l.completed).length;const ok=await ApexDialog.confirm({title:"Delete this habit?",danger:true,confirmLabel:"Delete permanently",message:"The habit and all of its check-off history are removed on every device. This cannot be undone.",record:{label:h.name,lines:[h.description,`${logs} completed check-in${logs===1?"":"s"}`]}});if(ok){doDelete(h.id);ApexDialog.notify("Habit deleted.","ok");}}
 function doDelete(id){habits=habits.filter(h=>h.id!==id);habitLogs=habitLogs.filter(l=>l.habitId!==id);if(hSel===id)hSel="all";saveHabits();saveHabitLogs();renderHabits();}
-$("confirmYes").addEventListener("click",()=>{const d=$("confirmDialog"),id=d.dataset.id;d.close();doDelete(id);});
-$("confirmNo").addEventListener("click",()=>$("confirmDialog").close());
+
 function renderManage(){
   const box=$("habList");box.replaceChildren();if(!habits.length){box.appendChild(el("p","empty-state","No habits yet. Add your first one above."));return;}
   habits.forEach(h=>{const row=el("div","record-row"),d=el("div","record-details"),st=h.archived?"Archived":h.paused?"Paused":"Active";
@@ -585,7 +600,7 @@ function describe(r){
 function fitRow(r,prs){
   const [title,meta,extra]=describe(r),row=el("div","record-row"),d=el("div","record-details"),st=el("strong","",title);
   if(prs&&prs.has(r.id))st.appendChild(el("span","pr-badge","Pr"));d.append(st,el("p","",meta));extra.filter(Boolean).forEach(x=>d.appendChild(el("p","record-notes",x)));
-  row.append(d,btn("Delete","record-delete",()=>{if(confirm("Delete this record permanently?")){fit=fit.filter(x=>x.id!==r.id);saveFit();renderFitness();}}));return row;
+  row.append(d,btn("Delete","record-delete",async()=>{const ok=await ApexDialog.confirm({title:"Delete this fitness record?",danger:true,confirmLabel:"Delete record",message:"It is removed from your fitness history, personal records and analytics on every device. This cannot be undone.",record:{label:title,lines:[meta]}});if(!ok)return;fit=fit.filter(x=>x.id!==r.id);saveFit();renderFitness();ApexDialog.notify("Fitness record deleted.","ok");}));return row;
 }
 function history(title,list,prs){const c=section(title);if(!list.length)c.appendChild(el("p","empty-state","Nothing logged yet."));list.slice(0,60).forEach(r=>c.appendChild(fitRow(r,prs)));return c;}
 function formCard(title,fields,onSave,msgId){

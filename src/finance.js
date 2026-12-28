@@ -88,9 +88,16 @@
     $("fnAmount").value = ""; $("fnNote").value = "";
     renderFinance();
   }
-  function removeTransaction(id) {
-    tx = tx.filter(t => t.id !== id);
-    persistTx(); renderFinance();
+  async function removeTransaction(id) {
+    const t = tx.find(x => x.id === id); if (!t) return;
+    const ok = await ApexDialog.confirm({ title: "Delete this entry?", danger: true, confirmLabel: "Delete entry",
+      message: "Your balance and finance analytics are recalculated without it on every device. This cannot be undone.",
+      record: { label: `${t.kind === "out" ? "Spent" : "Received"} ${money(t.amount)} · ${t.category}`, lines: [t.date, t.note] } });
+    if (!ok) return;
+    const before = tx;
+    tx = tx.filter(x => x.id !== id);
+    if (!persistTx()) { tx = before; ApexDialog.notify("Could not delete it. Nothing was changed.", "bad"); return; }
+    renderFinance(); ApexDialog.notify("Entry deleted.", "ok");
   }
   function setKind(next) {
     kind = next;

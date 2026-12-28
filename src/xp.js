@@ -561,8 +561,10 @@ function renderXPPage(){
   toggleRow.append(cb, document.createTextNode(" Subtract XP for missed habits and unfinished tasks"));
   settings.append(toggleRow,
     el("p", "muted-small", `Missed habits and tasks cost ${APEX_XP.penalties.missedHabit} XP each, up to ${APEX_XP.penalties.maxPerDay} XP a day, looking back ${APEX_XP.penalties.lookbackDays} days. A logged rest day protects that whole day, and fitness is never penalised.`));
-  settings.appendChild(btn("Reset XP only", "record-delete", () => {
-    if (!confirm("Reset your level, XP and transaction history?\n\nTasks, habits, study records, fitness records and events are NOT touched.")) return;
+  settings.appendChild(btn("Reset XP only", "record-delete", async () => {
+    if (!(await ApexDialog.confirm({ title: "Reset your XP?", danger: true, confirmLabel: "Reset XP",
+      message: "Your level, XP and XP history go back to zero on every device. Tasks, habits, study records, fitness records and special days are not touched.",
+      record: { label: `Level ${xpProgress(xpState.totalXP).level} · ${Math.round(xpState.totalXP).toLocaleString("en-IN")} XP` } }))) return;
     /* resetAt marks this reset so cloud sync can carry it to other devices. */
     xpState = xpBlankState(); xpState.seeded = true; xpState.resetAt = new Date().toISOString(); xpLedger = [];
     xpSaveState(); xpSaveLedger(); renderXPPage(); xpRenderHomeStrip();

@@ -90,7 +90,8 @@
       load();
     });
     right.append(sw, b("Edit", "secondary", () => { editing = { ...a }; render(); }), b("Delete", "record-delete", async () => {
-      if (!confirm(`Delete the ${pad(a.hour)}:${pad(a.minute)} alarm?`)) return;
+      if (!(await ApexDialog.confirm({ title: "Delete this alarm?", danger: true, confirmLabel: "Delete alarm",
+        record: { label: `${pad(a.hour)}:${pad(a.minute)}${a.label ? " · " + a.label : ""}` } }))) return;
       try { await plugin().remove({ id: a.id }); say("Alarm deleted.", "ok"); } catch (e) { say("Could not delete it: " + (e.message || e), "bad"); }
       load();
     }));

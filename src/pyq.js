@@ -20,7 +20,7 @@
   const read = (k, f) => (window.ApexStore ? ApexStore.read(k, f) : f);
   const write = (k, v) => (window.ApexStore ? ApexStore.write(k, v) : false);
 
-  let filters = { exam: "", subject: "", year: "", q: "", downloaded: false };
+  let filters = { exam: "", subject: "", year: "", topic: "", q: "", downloaded: false };
   let downloaded = new Map();   // paperId -> { size, savedAt }
   let busy = new Set(), message = "", tone = "";
 
@@ -52,11 +52,25 @@
   }
 
   /* ---------- catalogue ---------- */
-  const catalog = () => { const c = read(CAT_KEY, null); return c && Array.isArray(c.papers) ? c : { at: null, papers: [] }; };
+  const serverCatalog = () => { const c = read(CAT_KEY, null); return c && Array.isArray(c.papers) ? c : { at: null, papers: [] }; };
+  /* 5.7: the library is the papers added with the admin script (if any) plus
+     everything in the shared Drive folder (pyq-drive.js). A file in both is
+     listed once. Papers removed from Drive are kept apart (see removedPapers). */
+  const drive = () => (window.ApexPyqDrive ? ApexPyqDrive.papers() : []);
+  const sortPapers = list => list.sort((a, z) => String(a.exam).localeCompare(String(z.exam)) || (Number(z.year) || 0) - (Number(a.year) || 0) ||
+    String(a.subject || "").localeCompare(String(z.subject || "")) || String(a.topic || "").localeCompare(String(z.topic || "")) || String(a.title).localeCompare(String(z.title)));
+  function catalog() {
+    const s = serverCatalog(), d = drive();
+    const ids = new Set(s.papers.map(p => p.drive_file_id));
+    const papers = s.papers.concat(d.filter(p => !ids.has(p.drive_file_id) && !p.removed && !p.hidden));
+    const st = window.ApexPyqDrive ? ApexPyqDrive.status() : {};
+    return { at: [s.at, st.at].filter(Boolean).sort().pop() || null, papers: sortPapers(papers) };
+  }
+  const removedPapers = () => drive().filter(p => p.removed && !p.hidden);
   const cloudReady = () => !!(window.ApexCloud && ApexCloud.enabled);
   async function refreshCatalog(force) {
     if (!cloudReady()) return { ok: false, message: "The PYQ library needs the APEX cloud, which is not set up in this copy." };
-    const c = catalog();
+    const c = serverCatalog();
     if (!force && c.at && Date.now() - Date.parse(c.at) < 10 * 60 * 1000) return { ok: true };
     if (navigator.onLine === false) return { ok: false, message: "Offline. Showing the library from your last visit." };
     try {
@@ -128,28 +142,32 @@
     const q = filters.q.trim().toLowerCase();
     return papers.filter(p =>
       (!filters.exam || p.exam === filters.exam) && (!filters.subject || (p.subject || "") === filters.subject) &&
-      (!filters.year || String(p.year) === filters.year) && (!filters.downloaded || downloaded.has(p.id)) &&
-      (!q || [p.title, p.exam, p.subject, p.session, p.paper_type, String(p.year)].join(" ").toLowerCase().includes(q)));
+      (!filters.year || String(p.year) === filters.year) && (!filters.topic || (p.topic || "") === filters.topic) && (!filters.downloaded || downloaded.has(p.id)) &&
+      (!q || [p.title, p.exam, p.subject, p.topic, p.session, p.paper_type, String(p.year || "")].join(" ").toLowerCase().includes(q)));
   }
   function render() {
     const root = $("pyqRoot"); if (!root) return;
     const c = catalog(), papers = c.papers;
     root.replaceChildren();
     const bar = h("div", "card pyq-filters");
-    const ex = h("select"), su = h("select"), yr = h("select"), q = h("input"), dl = h("label", "pyq-check"), dlBox = h("input");
-    ex.setAttribute("aria-label", "Exam"); su.setAttribute("aria-label", "Subject"); yr.setAttribute("aria-label", "Year");
+    const ex = h("select"), su = h("select"), yr = h("select"), tp = h("select"), q = h("input"), dl = h("label", "pyq-check"), dlBox = h("input");
+    ex.setAttribute("aria-label", "Exam"); su.setAttribute("aria-label", "Subject"); yr.setAttribute("aria-label", "Year"); tp.setAttribute("aria-label", "Topic");
     const uniq = list => [...new Set(list.filter(Boolean))];
     options(ex, uniq(papers.map(p => p.exam)).sort(), filters.exam, "All exams");
     options(su, uniq(papers.filter(p => !filters.exam || p.exam === filters.exam).map(p => p.subject)).sort(), filters.subject, "All subjects");
     options(yr, uniq(papers.filter(p => !filters.exam || p.exam === filters.exam).map(p => p.year)).sort((a, z) => z - a), filters.year, "All years");
+    const topics = uniq(papers.filter(p => (!filters.exam || p.exam === filters.exam) && (!filters.subject || p.subject === filters.subject)).map(p => p.topic)).sort();
+    options(tp, topics, filters.topic, "All topics"); tp.hidden = !topics.length;
+    tp.addEventListener("change", () => { filters.topic = tp.value; render(); });
     q.type = "search"; q.placeholder = "Search papers"; q.value = filters.q; q.setAttribute("aria-label", "Search papers");
     dlBox.type = "checkbox"; dlBox.checked = filters.downloaded; dl.append(dlBox, " Downloaded only");
-    ex.addEventListener("change", () => { filters.exam = ex.value; filters.subject = ""; filters.year = ""; render(); });
-    su.addEventListener("change", () => { filters.subject = su.value; render(); });
+    ex.addEventListener("change", () => { filters.exam = ex.value; filters.subject = ""; filters.year = ""; filters.topic = ""; render(); });
+    su.addEventListener("change", () => { filters.subject = su.value; filters.topic = ""; render(); });
     yr.addEventListener("change", () => { filters.year = yr.value; render(); });
     q.addEventListener("input", () => { filters.q = q.value; drawList(); });
     dlBox.addEventListener("change", () => { filters.downloaded = dlBox.checked; drawList(); });
-    bar.append(ex, su, yr, q, dl);
+    bar.append(ex, su, yr, tp, q, dl);
+    root.appendChild(drivePanel());
     root.appendChild(bar);
 
     const info = h("p", "muted-small pyq-info"); info.id = "pyqInfo";
@@ -163,9 +181,10 @@
   function drawInfo() {
     const info = $("pyqInfo"); if (!info) return;
     const c = catalog(), papers = c.papers;
-    info.textContent = !cloudReady() ? "The PYQ library needs the APEX cloud, which is not set up in this copy. Papers you downloaded earlier are still listed below."
-      : c.at ? `${papers.length} paper${papers.length === 1 ? "" : "s"} · library updated ${new Date(c.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · ${downloaded.size} on this device`
-      : "Loading the library…";
+    const st = window.ApexPyqDrive ? ApexPyqDrive.status() : {};
+    info.textContent = !cloudReady() && !st.folder ? "The PYQ library needs the APEX cloud, which is not set up in this copy. Papers you downloaded earlier are still listed below."
+      : c.at ? `${papers.length} paper${papers.length === 1 ? "" : "s"} · ${downloaded.size} on this device`
+      : (st.running ? "Reading the PYQ folder…" : "Loading the library…");
   }
   function drawList() {
     const list = $("pyqList"); if (!list) return;
@@ -178,16 +197,20 @@
     }
     let group = null;
     papers.slice(0, 300).forEach(p => {
-      const g = `${p.exam} · ${p.year}`;
+      const g = p.exam === "Topic-wise" && (p.subject || p.topic) ? `${p.exam} · ${[p.subject, p.topic].filter(Boolean).join(" · ")}` : p.year ? `${p.exam} · ${p.year}` : p.topic || p.subject ? `${p.exam} · ${[p.subject, p.topic].filter(Boolean).join(" · ")}` : `${p.exam} · year not set`;
       if (g !== group) { group = g; list.appendChild(h("h3", "pyq-group", g)); }
       const row = h("div", "pyq-row" + (downloaded.has(p.id) ? " is-saved" : ""));
       const copy = h("div", "pyq-copy");
-      copy.append(h("strong", "", p.title), h("span", "", [p.subject, p.session, p.paper_type, p.language, p.pages ? `${p.pages} pages` : "", mb(p.size_bytes)].filter(Boolean).join(" · ")));
+      copy.append(h("strong", "", p.title), h("span", "", [p.subject, p.topic, p.session, p.paper_type, p.language, p.pages ? `${p.pages} pages` : "", mb(p.size_bytes)].filter(Boolean).join(" · ")));
+      if (p.uncertain && p.uncertain.length) copy.appendChild(h("small", "pyq-flag", `Not read from the folder: ${p.uncertain.join(", ")}` + (isAdmin() ? "" : " (the admin can correct it)")));
+      const dlRec = downloaded.get(p.id);
+      if (dlRec && p.modifiedTime && dlRec.savedAt && Date.parse(p.modifiedTime) > Date.parse(dlRec.savedAt)) copy.appendChild(h("small", "pyq-flag", "A newer version is in Drive: remove this copy and download it again."));
       const acts = h("div", "pyq-actions");
       if (busy.has(p.id)) acts.appendChild(h("span", "pyq-busy", "Downloading…"));
       else if (downloaded.has(p.id)) {
         acts.append(b("Open", "", () => openPaper(p)), b("Remove", "secondary", async () => {
-          if (!confirm(`Remove “${p.title}” from this device? You can download it again later.`)) return;
+          if (!(await ApexDialog.confirm({ title: "Remove the downloaded copy?", confirmLabel: "Remove",
+            message: "Only this device's copy is removed. You can download it again later.", record: { label: p.title } }))) return;
           await removeDownload(p); say(`Removed “${p.title}” from this device.`, "ok"); drawList();
         }));
       } else {
@@ -199,12 +222,71 @@
         if (navigator.onLine === false || !downloadUrl(p)) go.disabled = true;
         acts.appendChild(go);
       }
+      if (p.source === "drive" && isAdmin()) acts.appendChild(b("Correct details", "secondary", () => correct(p)));
       row.append(copy, acts); list.appendChild(row);
     });
+    /* Papers gone from the Drive folder: listed apart, never silently dropped. */
+    const gone = removedPapers();
+    if (gone.length) {
+      const det = h("details", "pyq-removed"); det.appendChild(h("summary", "", `Removed from the Drive folder (${gone.length})`));
+      det.appendChild(h("p", "muted-small", "These files are no longer in the folder, so they cannot be downloaded. A copy already on this device still opens until you remove it."));
+      gone.forEach(p => {
+        const row = h("div", "pyq-row is-removed"), copy = h("div", "pyq-copy"), acts = h("div", "pyq-actions");
+        copy.append(h("strong", "", p.title), h("span", "", [p.exam, p.year, p.subject, `removed ${new Date(p.removedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`].filter(Boolean).join(" · ")));
+        if (downloaded.has(p.id)) acts.append(b("Open", "", () => openPaper(p)), b("Remove copy", "secondary", async () => { await removeDownload(p); drawList(); }));
+        row.append(copy, acts); det.appendChild(row);
+      });
+      list.appendChild(det);
+    }
+  }
+  const isAdmin = () => !!(window.ApexPyqDrive && ApexPyqDrive.status().admin);
+  async function correct(p) {
+    const v = await ApexDialog.form({ title: "Correct paper details", record: { label: p.name || p.title, lines: [p.path && p.path.length ? "Folder: " + p.path.join(" / ") : ""] },
+      message: "Corrections apply for every player. Leave a box empty to use what APEX read from the folder.",
+      fields: [{ name: "title", label: "Title", value: p.corrected ? p.title : "", placeholder: p.title, maxlength: 160 },
+               { name: "exam", label: "Exam", value: "", placeholder: p.exam || "", maxlength: 60 },
+               { name: "year", label: "Year", type: "number", value: "", placeholder: p.year ? String(p.year) : "", min: 1950, max: 2100, step: 1 },
+               { name: "subject", label: "Subject", value: "", placeholder: p.subject || "", maxlength: 60 },
+               { name: "topic", label: "Topic", value: "", placeholder: p.topic || "", maxlength: 80 },
+               { name: "hidden", label: "Show to players", type: "select", value: "show", options: [{ value: "show", label: "Show" }, { value: "hide", label: "Hide this paper" }] }] });
+    if (!v) return;
+    const r = await ApexPyqDrive.setOverride(p.drive_file_id, { ...v, hidden: v.hidden === "hide" });
+    ApexDialog.notify(r.ok ? "Paper details saved." : r.message, r.ok ? "ok" : "bad");
+    render();
+  }
+  /* Sync status, Sync now, and (for the admin) the folder. */
+  function drivePanel() {
+    const card = h("div", "card pyq-sync"); card.id = "pyqSync";
+    const D = window.ApexPyqDrive; if (!D) return card;
+    const st = D.status();
+    const when = x => (x ? new Date(x).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "never");
+    const line = h("p", "pyq-sync-line");
+    if (!st.folder) line.textContent = st.admin ? "No PYQ folder yet. Paste the link to your Google Drive folder below." : "The PYQ folder has not been set up yet.";
+    else if (st.running) line.textContent = "Reading the PYQ folder…";
+    else {
+      line.textContent = `Drive folder · last synced ${when(st.at)}`;
+      if (st.result && st.at) line.textContent += ` · ${st.result.total} paper${st.result.total === 1 ? "" : "s"}` + (st.result.added || st.result.changed || st.result.removed ? ` (${[st.result.added && st.result.added + " new", st.result.changed && st.result.changed + " updated", st.result.removed && st.result.removed + " removed"].filter(Boolean).join(", ")})` : "") + (st.result.skipped ? ` · ${st.result.skipped} non-PDF file${st.result.skipped === 1 ? "" : "s"} skipped` : "");
+    }
+    const acts = h("div", "pyq-sync-actions");
+    const now = b(st.running ? "Syncing…" : "Sync now", "secondary", async () => { now.disabled = true; now.textContent = "Syncing…"; const r = await D.sync({ keep: id => downloaded.has("drive:" + id) }); say(r.ok ? "Library up to date." : r.message, r.ok ? "ok" : "bad"); render(); });
+    now.disabled = st.running || !st.folder || navigator.onLine === false; now.id = "pyqSyncNow";
+    acts.appendChild(now);
+    card.append(line, acts);
+    if (st.lastError) { const e = h("p", "pyq-sync-error", `Last attempt ${when(st.lastAttempt)} failed: ${st.lastError}${st.at ? " The library below is from the last successful sync." : ""}`); e.setAttribute("role", "alert"); card.appendChild(e); }
+    if (st.admin && st.folderSource !== "config") {
+      const adm = h("details", "pyq-admin"); adm.appendChild(h("summary", "", "Admin: PYQ folder"));
+      const inp = h("input"); inp.type = "url"; inp.placeholder = "https://drive.google.com/drive/folders/…"; inp.setAttribute("aria-label", "PYQ folder link"); inp.value = st.folder ? `https://drive.google.com/drive/folders/${st.folder}` : "";
+      adm.append(h("p", "muted-small", "Share the folder as “Anyone with the link can view”, then paste its link. Every player's APEX reads this folder. Layout: JEE Main / 2024 / file.pdf, JEE Advanced / 2023 / file.pdf, Topic-wise / Physics / Rotation / file.pdf."),
+        inp, b("Save folder", "", async () => { const r = await D.setFolder(inp.value); say(r.message, r.ok ? "ok" : "bad"); if (r.ok) { await D.sync({ keep: id => downloaded.has("drive:" + id) }); render(); } }));
+      card.appendChild(adm);
+    }
+    return card;
   }
   async function open() {
     await loadDownloaded();
+    if (window.ApexPyqDrive) ApexPyqDrive.setKeep(id => downloaded.has("drive:" + id));
     render();
+    if (window.ApexPyqDrive && ApexPyqDrive.stale(5)) ApexPyqDrive.sync().then(() => { if ($("pyqRoot") && !$("pyqPage").hidden) render(); });
     const r = await refreshCatalog(false);
     /* Without the cloud the summary line already says so; don't repeat it. */
     if (!r.ok && r.message && cloudReady()) say(r.message, "bad");
@@ -213,6 +295,8 @@
   window.addEventListener("online", () => { if ($("pyqRoot") && !$("pyqPage").hidden) open(); });
   window.addEventListener("offline", () => { if ($("pyqRoot")) drawList(); });
 
+  if (window.ApexPyqDrive) ApexPyqDrive.onChange(() => { const pg = $("pyqPage"); if ($("pyqRoot") && pg && !pg.hidden) { const old = $("pyqSync"); if (old) old.replaceWith(drivePanel()); } });
+  window.addEventListener("apex:pyq-synced", () => { const pg = $("pyqPage"); if ($("pyqRoot") && pg && !pg.hidden) render(); });
   window.ApexPYQ = { open, refreshCatalog, download, removeDownload, catalog, loadDownloaded, isDownloaded: id => downloaded.has(id) };
   window.renderPYQ = open;
 })();

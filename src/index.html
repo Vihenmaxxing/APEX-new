@@ -5,12 +5,13 @@
   <meta content="width=device-width, initial-scale=1.0, viewport-fit=cover" name="viewport"/>
   <meta content="#090d16" name="theme-color"/>
   <title>
-   APEX v5.6 | Command Centre
+   APEX v5.7 | Command Centre
   </title>
   <link href="style.css" rel="stylesheet"/>
   <link href="mobile.css" rel="stylesheet"/>
   <link href="modules.css" rel="stylesheet"/>
   <link href="design.css" rel="stylesheet"/>
+  <link href="design-57.css" rel="stylesheet"/>
   <link rel="manifest" href="manifest.webmanifest"/>
   <link rel="apple-touch-icon" href="icons/apex-180.png"/>
   <meta name="apple-mobile-web-app-capable" content="yes"/>
@@ -31,7 +32,7 @@
    <div class="header-right">
     <button class="home-settings-btn header-credits" data-open-page="rewards" id="headerCredits" type="button" aria-label="Apex Rewards and the Apex Store">◆ Rewards</button>
     <button class="home-settings-btn" data-open-page="settings" type="button" aria-label="Open settings">⚙ Settings</button>
-    <span class="version-tag">v5.6</span>
+    <span class="version-tag">v5.7</span>
     <div class="system-status" aria-live="polite">● On this device</div>
    </div>
   </header>
@@ -46,12 +47,15 @@
     <button class="apex-nav-item" data-open-page="fitness" data-nav="fitness" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>Fitness</span></button>
     <button class="apex-nav-item apex-nav-wide" data-open-page="tests" data-nav="tests" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.5h6V4M9 11h6M9 15h4"/></svg><span>Tests</span></button>
     <button class="apex-nav-item apex-nav-wide" data-open-page="finance" data-nav="finance" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18M16 15h2M6 6l9-3 1 3"/></svg><span>Finance</span></button>
+    <button class="apex-nav-item apex-nav-wide" data-open-page="analytics" data-nav="analytics" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Analytics</span></button>
     <div class="apex-nav-group" aria-hidden="true">Plan and prepare</div>
     <button class="apex-nav-item apex-nav-wide" data-open-page="specialdays" data-nav="specialdays" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M12 12.5l1.1 2.2 2.4.3-1.8 1.6.5 2.4-2.2-1.2-2.2 1.2.5-2.4-1.8-1.6 2.4-.3z"/></svg><span>Special days</span></button>
     <button class="apex-nav-item apex-nav-wide" data-open-page="pyq" data-nav="pyq" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg><span>PYQs</span></button>
     <div class="apex-nav-group" aria-hidden="true">You</div>
     <button class="apex-nav-item" data-open-page="rewards" data-nav="rewards" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12l4 6-10 12L2 9z"/><path d="M2 9h20M12 21 8 9l4-6 4 6z"/></svg><span>Rewards</span></button>
     <button class="apex-nav-item apex-nav-wide" data-open-page="progression" data-nav="progression" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg><span>Progress</span></button>
+    <button class="apex-nav-item apex-nav-wide" data-open-page="quotes" data-nav="quotes" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h4v6H3v-4a6 6 0 0 1 4-5.7M15 11h4v6h-6v-4a6 6 0 0 1 4-5.7"/></svg><span>Quotes</span></button>
+    <button class="apex-nav-item apex-nav-wide" data-open-page="appearance" data-nav="appearance" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="8.5" r="1.5"/></svg><span>Appearance</span></button>
     <button class="apex-nav-item apex-nav-wide" data-open-page="settings" data-nav="settings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg><span>Settings</span></button>
     <button class="apex-nav-item apex-nav-more" id="apexNavMore" type="button" aria-haspopup="dialog" aria-controls="apexSheet"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg><span>More</span></button>
   </nav>
@@ -65,6 +69,9 @@
       <button class="apex-nav-item" data-open-page="specialdays" data-nav="specialdays" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M12 12.5l1.1 2.2 2.4.3-1.8 1.6.5 2.4-2.2-1.2-2.2 1.2.5-2.4-1.8-1.6 2.4-.3z"/></svg><span>Special days</span></button>
       <button class="apex-nav-item" data-open-page="pyq" data-nav="pyq" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg><span>PYQs</span></button>
       <button class="apex-nav-item" data-open-page="progression" data-nav="progression" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg><span>Progress</span></button>
+      <button class="apex-nav-item" data-open-page="analytics" data-nav="analytics" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Analytics</span></button>
+      <button class="apex-nav-item" data-open-page="quotes" data-nav="quotes" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h4v6H3v-4a6 6 0 0 1 4-5.7M15 11h4v6h-6v-4a6 6 0 0 1 4-5.7"/></svg><span>Quotes</span></button>
+      <button class="apex-nav-item" data-open-page="appearance" data-nav="appearance" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="8.5" r="1.5"/></svg><span>Appearance</span></button>
       <button class="apex-nav-item" data-open-page="settings" data-nav="settings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg><span>Settings</span></button>
    </div>
   </div>
@@ -99,6 +106,7 @@
       APEX quotes
      </p>
      <div class="quote-controls">
+      <button class="secondary quote-all" data-open-page="quotes" type="button">All quotes</button>
       <button class="secondary quote-manage" data-open-page="settings" data-settings-section="quotes" type="button">Manage quotes</button>
       <span id="quoteMessage" role="status">
        One quote. One day. Add, edit or remove quotes in Settings.
@@ -172,6 +180,16 @@
      <button class="module-button module-pyq" data-open-page="pyq" type="button">
       <span aria-hidden="true" class="module-icon">▤</span>
       <span class="module-copy"><strong>PYQs</strong><small>Previous year papers, saved for offline use</small></span>
+      <span aria-hidden="true" class="module-arrow">↗</span>
+     </button>
+     <button class="module-button module-blue" data-open-page="analytics" type="button">
+      <span aria-hidden="true" class="module-icon">▥</span>
+      <span class="module-copy"><strong>Analytics</strong><small>Study, tests, fitness, habits, finance and tasks</small></span>
+      <span aria-hidden="true" class="module-arrow">↗</span>
+     </button>
+     <button class="module-button module-purple" data-open-page="appearance" type="button">
+      <span aria-hidden="true" class="module-icon">◐</span>
+      <span class="module-copy"><strong>Appearance</strong><small>Wallpaper, theme and clock</small></span>
       <span aria-hidden="true" class="module-arrow">↗</span>
      </button>
     </div>
@@ -314,6 +332,21 @@
      <p class="subtitle">Your account, how APEX looks, rewards, quotes and backups.</p>
     </div>
     <div id="settingsRoot"></div>
+   </section>
+   <section class="page-view" data-page-section="analytics" id="analyticsPage">
+    <button class="home-return" data-go-home type="button">← Home</button>
+    <div class="page-heading"><h2>ANALYTICS</h2><p class="subtitle">What your records say, across every part of APEX.</p></div>
+    <div id="anRoot"></div>
+   </section>
+   <section class="page-view" data-page-section="quotes" id="quotesPage">
+    <button class="home-return" data-go-home type="button">← Home</button>
+    <div class="page-heading"><h2>QUOTES</h2><p class="subtitle">Your own quotes and the ones that come with APEX, kept apart.</p></div>
+    <div id="quotesRoot"></div>
+   </section>
+   <section class="page-view" data-page-section="appearance" id="appearancePage">
+    <button class="home-return" data-go-home type="button">← Home</button>
+    <div class="page-heading"><h2>APPEARANCE</h2><p class="subtitle">Wallpaper, theme and the Home clock.</p></div>
+    <div id="appearanceRoot"></div>
    </section>
    <section class="page-view" data-page-section="progression" id="progressionPage">
     <button class="home-return" data-go-home type="button">← Home</button>
@@ -518,11 +551,6 @@
    </section>
   </main>
   <div aria-live="polite" class="toast-host" id="toastHost"></div>
-  <dialog id="confirmDialog" aria-labelledby="confirmTitle">
-   <h3 id="confirmTitle">Delete habit?</h3>
-   <p id="confirmText"></p>
-   <div class="dlg-actions"><button class="secondary" id="confirmNo" type="button">Cancel</button><button class="record-delete" id="confirmYes" type="button">Delete permanently</button></div>
-  </dialog>
   <dialog id="watchDialog" aria-labelledby="watchTitle">
    <h3 id="watchTitle">Your watch</h3>
    <div class="watch-stage">
@@ -555,6 +583,7 @@
   <!-- core.js and quotes.js MUST load before script.js: script.js delegates
        its storage and date handling to them at module-initialisation time. -->
   <script src="core.js"></script>
+  <script src="dialogs.js"></script>
   <script src="quotes.js"></script>
   <script src="script.js"></script>
   <script src="xp.js"></script>
@@ -565,12 +594,18 @@
   <script src="platform.js"></script>
   <script src="cloud-config.js"></script>
   <script src="cloud.js"></script>
+  <script src="pyq-drive.js"></script>
   <script src="pyq.js"></script>
   <script src="progression.js"></script>
   <script src="analytics-advanced.js"></script>
   <script src="native.js"></script>
   <script src="alarm.js"></script>
   <script src="nav.js"></script>
+  <script src="data57.js"></script>
+  <script src="home57.js"></script>
+  <script src="search57.js"></script>
+  <script src="analytics57.js"></script>
+  <script src="pages57.js"></script>
   <script>
    /* APEX PAGE NAVIGATION — home cards open modules; modules return only to Home */
 (() => {
@@ -591,6 +626,8 @@
     if (name === 'settings' && typeof window.renderSettings === 'function') window.renderSettings();
     if (name === 'pyq' && typeof window.renderPYQ === 'function') window.renderPYQ();
     if (name === 'rewards' && typeof window.renderRewards === 'function') window.renderRewards();
+    /* 5.7: pages added by later scripts register here (Home, Analytics, Quotes, Appearance). */
+    (window.APEX_PAGE_HOOKS || []).forEach(fn => { try { fn(name); } catch (e) { console.error('APEX page hook', e); } });
     window.scrollTo({top:0,behavior:'auto'});
   }
   window.apexOpenPage = openPage;

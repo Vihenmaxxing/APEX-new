@@ -479,9 +479,12 @@ function renderQuoteSettings(host) {
       copy.appendChild(el("small", "", meta.join(" · ")));
       const acts = el("div", "quote-row-actions");
       acts.append(btn("Edit", "secondary", () => { quoteEditing = q.id; drawList(); }),
-                  btn("Delete", "record-delete", () => {
-                    const what = q.source === "personal" ? "Delete this quote?" : "Remove this default quote? You can bring it back with “Restore default quotes”.";
-                    if (!confirm(what)) return;
+                  btn("Delete", "record-delete", async () => {
+                    const mine = q.source === "personal";
+                    const ok = await ApexDialog.confirm({ title: mine ? "Delete this quote?" : "Remove this default quote?", danger: mine, confirmLabel: mine ? "Delete quote" : "Remove",
+                      message: mine ? "It is removed from your quotes on every device." : "You can bring it back with “Restore default quotes”.",
+                      record: { label: `“${q.text}”`, lines: [q.author || "No author"] } });
+                    if (!ok) return;
                     const r = ApexQuotes.remove(q.id);
                     quoteRefresh(r.message, r.ok ? "ok" : "bad");
                   }));
@@ -494,10 +497,11 @@ function renderQuoteSettings(host) {
 
   /* Restore, import, export */
   const actions = el("div", "settings-actions");
-  actions.appendChild(btn("Restore default quotes", "secondary", () => {
+  actions.appendChild(btn("Restore default quotes", "secondary", async () => {
     const s = ApexQuotes.stats();
     if (!s.hidden && !s.edited) { quoteMsg("The default quotes are already as shipped.", "ok"); return; }
-    if (!confirm(`Bring back ${s.hidden} removed and undo ${s.edited} edited default quote${s.hidden + s.edited === 1 ? "" : "s"}?\n\nYour own quotes are not affected.`)) return;
+    if (!(await ApexDialog.confirm({ title: "Restore default quotes?", confirmLabel: "Restore",
+      message: `Brings back ${s.hidden} removed and undoes ${s.edited} edited default quote${s.hidden + s.edited === 1 ? "" : "s"}. Your own quotes are not affected.` }))) return;
     const r = ApexQuotes.restoreDefaults();
     quoteRefresh(r.message, r.ok ? "ok" : "bad");
   }));

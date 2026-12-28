@@ -36,6 +36,7 @@
   const CONFIGURED = /^https:\/\/[^/]+$/.test(BASE) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(BASE);
   const KEY = CONFIGURED && typeof CFG.supabaseAnonKey === "string" && CFG.supabaseAnonKey.length > 20 ? CFG.supabaseAnonKey : "";
   const ENABLED = !!(CONFIGURED && KEY);
+  const KEY_IS_JWT = /^eyJ[\w-]*\.[\w-]+\.[\w-]+$/.test(KEY);
   const K = { session: "apexCloudSession", state: "apexSyncState", profile: "apexCloudProfile" };
   const APP_VERSION = typeof APEX_APP_VERSION !== "undefined" ? APEX_APP_VERSION : "5.6";
 
@@ -83,7 +84,13 @@
     if (typeof navigator !== "undefined" && navigator.onLine === false) throw new CloudError("You are offline.", 0, "offline");
     if (opts.auth !== false && session) await ensureFresh();
     const headers = { apikey: KEY, "Content-Type": "application/json" };
-    headers.Authorization = "Bearer " + (opts.auth !== false && session ? session.access_token : KEY);
+    /* 5.7: a signed-in request carries the player's token. An anonymous one
+       carries the key as a bearer token only if the key is a JWT (the older
+       "anon" keys). Newer projects use publishable keys (sb_publishable_…),
+       which are not JWTs: those go in the apikey header alone, and the
+       Supabase gateway assigns the anonymous role itself. */
+    if (opts.auth !== false && session) headers.Authorization = "Bearer " + session.access_token;
+    else if (KEY_IS_JWT) headers.Authorization = "Bearer " + KEY;
     const ctl = typeof AbortController === "function" ? new AbortController() : null;
     const timer = ctl ? setTimeout(() => ctl.abort(), opts.timeout || 25000) : null;
     let res;
@@ -157,7 +164,7 @@
       const av = await checkUsername(username);
       if (!av.available) return { ok: false, message: av.message || "That username is taken." };
       const res = await http("POST", "/auth/v1/signup", { email, password, data: { username } }, { auth: false });
-      if (res && res.access_token) { saveSession(res); await loadProfile(); return { ok: true, signedIn: true }; }
+      if (res && res.access_token) { saveSession(res); await loadProfile(); autoLink(); return { ok: true, signedIn: true }; }
       return { ok: true, signedIn: false, message: "Account created. Open the email we sent to confirm it, then sign in." };
     } catch (e) {
       if (e.status >= 500 || /database error/i.test(e.message)) return { ok: false, message: "That username was taken a moment ago, or the email is already registered. Try another." };
@@ -181,6 +188,7 @@
       const s = await http("POST", "/auth/v1/token?grant_type=password", { email, password }, { auth: false });
       saveSession(s);
       await loadProfile();
+      autoLink();
       return { ok: true };
     } catch (e) {
       if (e.status === 400 && /confirm/i.test(e.message)) return { ok: false, message: "Confirm your email first: open the link we sent when you signed up." };
@@ -251,11 +259,17 @@
     { c: "testScores",  key: "apexTestScores" },
     { c: "financeTx",   key: "apexFinanceTx" },
     { c: "specialDays", key: "apexSpecialDays" },
-    { c: "quotes",      key: "apexQuoteLibrary" }
+    { c: "quotes",      key: "apexQuoteLibrary" },
+    /* 5.7 */
+    { c: "targets",      key: "apexDailyTargets" },
+    { c: "targetLog",    key: "apexTargetLog" },
+    { c: "monthTargets", key: "apexMonthlyTargets" }
   ];
   /* Single values: settings, preferences and progress. */
   const DOCS = ["apexFinanceSettings", "apexQuotePrefs", "apexQuoteDefaultEdits", "apexNotifyPrefs",
-                "apexSessions", "apexXPState", "apexEvents", "apexWatch"];
+                "apexSessions", "apexXPState", "apexEvents", "apexWatch",
+                /* 5.7: test goals, clock and wallpaper settings (the wallpaper photo itself stays on the device) */
+                "apexTestGoals", "apexClock", "apexWallpaper"];
   const SYNCED_KEYS = new Set(ARRAYS.map(a => a.key).concat(DOCS));
 
   /* Records written before ids existed get a stable id from their content. */
@@ -493,9 +507,14 @@
     });
     return changes;
   }
+  /* A change the server refused is not offered again unchanged, but it is
+     retried after 6 hours: 5.7 adds collections that a server not yet
+     upgraded refuses, and they must go up once the SQL has been run. */
+  const REJECT_RETRY_MS = 6 * 3600 * 1000;
+  const isRejected = ch => state.rejected.some(r => r.c === ch.c && r.id === ch.id && r.h === ch.h && Date.now() - Date.parse(r.at || 0) < REJECT_RETRY_MS);
   function pendingCount() {
     if (!state.owner) return 0;
-    try { return diff(snapshotLocal()).filter(ch => !state.rejected.some(r => r.c === ch.c && r.id === ch.id && r.h === ch.h)).length; }
+    try { return diff(snapshotLocal()).filter(ch => !isRejected(ch)).length; }
     catch (e) { return 0; }
   }
 
@@ -531,6 +550,15 @@
     if (!session) return "signedout";
     if (!state.owner) return hasLocalData() ? "ask" : "free";
     return state.owner === userId() ? "linked" : "other";
+  }
+  /* 5.7: a device with no APEX data is linked as soon as its player signs
+     in, and synced straight away. In 5.6 it was linked only when Settings
+     was drawn, and its first sync waited for the next change or the 3-minute
+     timer, so a fresh device showed no data and no rewards for a while. */
+  function autoLink() {
+    if (!session || linkState() !== "free") return false;
+    linkDevice(); syncNow("linked");
+    return true;
   }
   function linkDevice() {
     const p = profile();
@@ -590,7 +618,8 @@
       prepareXP();
       /* PUSH */
       const before = snapshotLocal();
-      const changes = diff(before).filter(ch => !state.rejected.some(r => r.c === ch.c && r.id === ch.id && r.h === ch.h));
+      state.rejected = state.rejected.filter(r => Date.now() - Date.parse(r.at || 0) < REJECT_RETRY_MS);
+      const changes = diff(before).filter(ch => !isRejected(ch));
       let stale = [];
       for (let i = 0; i < changes.length; i += 400) {
         const batch = changes.slice(i, i + 400);
@@ -632,6 +661,10 @@
       saveState();
       status.busy = false;
       setStatus("synced", pulled ? `Up to date. ${pulled} change${pulled === 1 ? "" : "s"} received.` : "Up to date.");
+      /* 5.7: announced after EVERY successful cycle (apex:synced only fires
+         when records arrive), so Rewards can recount after this device's own
+         changes reach the server. */
+      try { window.dispatchEvent(new CustomEvent("apex:sync-complete", { detail: { reason, pushed: changes.length, pulled } })); } catch (e) {}
       maybeAutoBackup();
       return { ok: true, pushed: changes.length, pulled };
     } catch (e) {
@@ -846,8 +879,9 @@
       } else if (link === "other") {
         const box = h("div", "acct-choice is-warning");
         box.appendChild(h("p", "", `The data on this device belongs to ${state.ownerName || "another player"}. It will not be added to your account.`));
-        box.append(b(`Replace this device's data with mine`, "record-delete", () => {
-          if (!confirm(`Remove ${state.ownerName || "the other player"}'s data from this device and download yours?\n\nTheir data stays in their own account, and a snapshot of this device is kept in Settings → Automatic snapshots.`)) return;
+        box.append(b(`Replace this device's data with mine`, "record-delete", async () => {
+          if (!(await ApexDialog.confirm({ title: "Replace this device's data?", danger: true, confirmLabel: "Replace with mine",
+            message: `${state.ownerName || "The other player"}'s data is removed from this device and yours is downloaded. Their data stays in their own account, and a snapshot of this device is kept in Settings → Data & backups → Automatic snapshots.` }))) return;
           switchPlayer().then(r => { renderAccount(); say(r.message, r.ok ? "ok" : "bad"); });
         }), b("Sign out", "secondary", async () => { await signOut(); renderAccount(); }));
         card.appendChild(box);
@@ -875,7 +909,9 @@
         const syncBtn = b("Sync now", "", () => busy(syncBtn, async () => { const r = await syncNow("manual"); renderAccount(); say(r.ok ? "Synced." : r.message, r.ok ? "ok" : "bad"); }));
         const bkBtn = b("Back up to cloud now", "secondary", () => busy(bkBtn, async () => { const r = await backupNow("manual"); renderAccount(); say(r.message, r.ok ? "ok" : "bad"); }));
         actions.append(syncBtn, bkBtn, b("Sign out", "secondary", async () => {
-          if (pendingCount() && !confirm("Some changes have not synced yet. They stay on this device and will sync when you sign in again. Sign out?")) return;
+          const waiting = pendingCount();
+          if (waiting && !(await ApexDialog.confirm({ title: "Sign out with changes waiting?", confirmLabel: "Sign out",
+            message: `${waiting} change${waiting === 1 ? " has" : "s have"} not synced yet. They stay on this device and sync when you sign in again.` }))) return;
           await signOut(); renderAccount();
         }));
         card.appendChild(actions);
@@ -896,9 +932,12 @@
           r.list.forEach(x => {
             const line = h("div", "acct-backup");
             line.append(h("span", "", `${when(x.created_at)} · ${x.kind} · ${kb(x.size_bytes)}`),
-              b("Restore", "secondary", () => {
-                const merge = confirm("Restore this backup?\n\nOK — MERGE: add what is in the backup and keep everything here (recommended).\nCancel — choose REPLACE instead.");
-                const mode = merge ? "merge" : (confirm("REPLACE this device's data with the backup?\n\nAnything created after the backup is removed here and, after syncing, from your account. A copy of your current data is saved to the cloud first.") ? "replace" : null);
+              b("Restore", "secondary", async () => {
+                let mode = await ApexDialog.choose({ title: "Restore this cloud backup?", record: { label: `${when(x.created_at)} · ${x.kind}`, lines: [kb(x.size_bytes)] },
+                  options: [{ value: "merge", label: "Merge", hint: "adds what is in the backup and keeps everything here (recommended)", primary: true },
+                            { value: "replace", label: "Replace", hint: "anything created after the backup is removed here and, after syncing, from your account", danger: true }] });
+                if (mode === "replace" && !(await ApexDialog.confirm({ title: "Replace your data with this backup?", danger: true, confirmLabel: "Replace",
+                  message: "A copy of your current data is saved to the cloud first." }))) mode = null;
                 if (!mode) return;
                 say("Restoring…");
                 restoreBackup(x.id, mode).then(res => say(res.message || (res.ok ? "Restored." : "Restore failed."), res.ok ? "ok" : "bad"));
@@ -930,7 +969,7 @@
   function afterSignIn(message) {
     renderAccount();
     const link = linkState();
-    if (link === "free") { linkDevice(); renderAccount(); }
+    if (link === "free") { autoLink(); renderAccount(); }
     if (linkState() === "linked") syncNow("signin").then(() => renderAccount());
     if (message) say(message, "ok");
   }
@@ -948,13 +987,13 @@
      ============================================================ */
   window.ApexCloud = {
     enabled: ENABLED, signUp, signIn, signOut, sendResetCode, resetWithCode, changePassword, changeUsername,
-    checkUsername, profile, loadProfile, status: getStatus, onStatus: fn => { listeners.add(fn); return () => listeners.delete(fn); },
+    checkUsername, profile, loadProfile, userId, status: getStatus, onStatus: fn => { listeners.add(fn); return () => listeners.delete(fn); },
     syncNow, pendingCount, linkState, linkDevice, switchPlayer, backupNow, listBackups, restoreBackup,
     _internal: { snapshotLocal, diff, markChanges, mergeXP, normalizeXP, get state() { return state; }, hashOf, stable, http, rpc }
   };
   renderHeader();
   if (ENABLED && session) {
-    const start = () => { loadProfile().finally(() => { emit(); if (linkState() === "linked") syncNow("startup"); }); };
+    const start = () => { loadProfile().finally(() => { emit(); if (!autoLink() && linkState() === "linked") syncNow("startup"); }); };
     if (window.ApexBoot) ApexBoot.step("cloud-sync", () => setTimeout(start, 300)); else setTimeout(start, 300);
   }
 })();

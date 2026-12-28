@@ -69,7 +69,9 @@ const APEX_BACKUP_KEYS = [
   "apexWatch", "apexXPState", "apexXPLedger", "apexStadiumPrefs",
   "apexMonacoPrefs", "apexTestScores", "apexFinanceTx", "apexFinanceSettings",
   /* 5.6 */
-  "apexSpecialDays", "apexSpecialDaysMeta", "apexQuoteDefaultEdits", "apexStudyMerge56"
+  "apexSpecialDays", "apexSpecialDaysMeta", "apexQuoteDefaultEdits", "apexStudyMerge56",
+  /* 5.7 */
+  "apexDailyTargets", "apexTargetLog", "apexMonthlyTargets", "apexTestGoals", "apexClock", "apexWallpaper"
 ];
 window.APEX_BACKUP_KEYS = APEX_BACKUP_KEYS;
 
@@ -84,7 +86,10 @@ const APEX_MERGEABLE = {
   apexXPLedger:       "id",
   apexTestScores:     "id",
   apexFinanceTx:      "id",
-  apexSpecialDays:    "id"
+  apexSpecialDays:    "id",
+  apexDailyTargets:   "id",
+  apexTargetLog:      "id",
+  apexMonthlyTargets: "id"
 };
 
 /* The kind of value each key holds. Checked on import: a value that parses
@@ -96,6 +101,8 @@ const APEX_KEY_SHAPES = {
   apexHabitLogs: "array", apexQuoteLibrary: "array", apexEvents: "array",
   apexFitnessRecords: "array", apexXPLedger: "array", apexTestScores: "array",
   apexFinanceTx: "array", apexSpecialDays: "array",
+  apexDailyTargets: "array", apexTargetLog: "array", apexMonthlyTargets: "array",
+  apexTestGoals: "object?", apexClock: "object?", apexWallpaper: "object?",
   apexXPState: "object", apexNotifyPrefs: "object",
   apexTimerState: "object?", apexQuotePrefs: "object?", apexDailyQuote: "object?",
   apexWatch: "object?", apexStadiumPrefs: "object?", apexMonacoPrefs: "object?",
@@ -125,7 +132,7 @@ function apexStudyRecordOk(r){
 }
 
 const APEX_SCHEMA_VERSION = 2;
-const APEX_APP_VERSION = "5.6";
+const APEX_APP_VERSION = "5.7";
 
 /* ============================================================
    BUILDING A BACKUP
@@ -600,31 +607,20 @@ function renderBackupCard(){
     if (!check.ok){ apexSetMsg("Import refused — nothing was changed.\n" + check.problems.join("\n")); return; }
 
     const c = check.counts;
-    const summary =
-      `This backup contains:\n` +
-      `  • ${c.studyRecords} study records\n` +
-      `  • ${c.fitness} fitness records\n` +
-      `  • ${c.specialDays} special days\n` +
-      `  • ${c.events} old day-planner events (kept as an archive)\n` +
-      `  • ${c.tasks} tasks\n` +
-      `  • ${c.habits} habits, ${c.habitLogs} habit logs\n` +
-      `  • ${c.quotes} personal quotes\n` +
-      `  • ${c.totalXP.toLocaleString("en-IN")} XP\n` +
-      (parsed.createdAt ? `\nCreated: ${new Date(parsed.createdAt).toLocaleString("en-IN")}\n` : "") +
-      (check.warnings.length ? `\n! ${check.warnings.join("\n! ")}\n` : "") +
-      `\nHow should this be applied?\n\n` +
-      `OK      — MERGE: add anything missing, keep everything you already have\n` +
-      `Cancel  — choose REPLACE instead`;
-
-    let mode = confirm(summary) ? "merge" : null;
-    if (mode === null){
-      if (!confirm("REPLACE will overwrite the data on this device with the backup.\n\n" +
-                   "A safety copy of your current data is taken first and will appear in the " +
-                   "AUTOMATIC SNAPSHOTS list.\n\nContinue with REPLACE?")){
-        apexSetMsg("Import cancelled. Nothing was changed."); return;
-      }
-      mode = "replace";
-    }
+    const details = [
+      `${c.studyRecords} study records`, `${c.fitness} fitness records`, `${c.specialDays} special days`,
+      `${c.events} old day-planner events (kept as an archive)`, `${c.tasks} tasks`,
+      `${c.habits} habits, ${c.habitLogs} habit logs`, `${c.quotes} personal quotes`, `${c.totalXP.toLocaleString("en-IN")} XP`
+    ].concat(check.warnings.map(w => "Warning: " + w));
+    let mode = await ApexDialog.choose({
+      title: "Import this backup?", details,
+      record: { label: file.name || "Backup file", lines: [parsed.createdAt ? `Created ${new Date(parsed.createdAt).toLocaleString("en-IN")}` : ""] },
+      options: [{ value: "merge", label: "Merge", hint: "adds anything missing and keeps everything you already have", primary: true },
+                { value: "replace", label: "Replace", hint: "overwrites the data on this device with the backup", danger: true }]
+    });
+    if (mode === "replace" && !(await ApexDialog.confirm({ title: "Replace this device's data?", danger: true, confirmLabel: "Replace",
+        message: "A safety copy of your current data is taken first and appears under Automatic snapshots." }))) mode = null;
+    if (!mode) { apexSetMsg("Import cancelled. Nothing was changed."); return; }
 
     apexSetMsg(`Importing (${mode})…`);
     const result = await apexImportBackup(file, mode);
@@ -666,18 +662,17 @@ function renderBackupCard(){
     const currentXP = current ? Number(current.totalXP) || 0 : 0;
     const level = (typeof xpProgress === "function") ? xpProgress(check.totalXP).level : "?";
 
-    const mode = confirm(
-      `This file holds ${check.totalXP.toLocaleString("en-IN")} XP (level ${level}) ` +
-      `and ${check.ledger.length} transactions.\n` +
-      `You currently have ${currentXP.toLocaleString("en-IN")} XP.\n` +
-      (check.warnings.length ? `\n! ${check.warnings.join("\n! ")}\n` : "") +
-      `\nOK      — KEEP THE HIGHER total and merge the transactions (safe)\n` +
-      `Cancel  — REPLACE this device's progression with the file`
-    ) ? "keep-higher" : "replace";
-
+    const mode = await ApexDialog.choose({
+      title: "Import XP & level?",
+      record: { label: `${check.totalXP.toLocaleString("en-IN")} XP (level ${level}) · ${check.ledger.length} transactions`, lines: [`You have ${currentXP.toLocaleString("en-IN")} XP now`] },
+      details: check.warnings.map(w => "Warning: " + w),
+      options: [{ value: "keep-higher", label: "Keep the higher total", hint: "merges the transactions (safe)", primary: true },
+                { value: "replace", label: "Replace", hint: "this device's progression becomes the file's", danger: true }]
+    });
+    if (!mode) { apexSetXPMsg("Import cancelled. Progression unchanged."); return; }
     if (mode === "replace" && check.totalXP < currentXP){
-      if (!confirm(`REPLACE would reduce your XP from ${currentXP.toLocaleString("en-IN")} to ` +
-                   `${check.totalXP.toLocaleString("en-IN")}.\n\nAre you sure?`)){
+      if (!(await ApexDialog.confirm({ title: "Lower your XP?", danger: true, confirmLabel: "Replace",
+          message: `Replacing would reduce your XP from ${currentXP.toLocaleString("en-IN")} to ${check.totalXP.toLocaleString("en-IN")}.` }))){
         apexSetXPMsg("Import cancelled. Progression unchanged."); return;
       }
     }
@@ -735,9 +730,10 @@ function refreshSnapshotList(){
       const row = el("div", "apex-snapshot-row");
       const when = new Date(s.at).toLocaleString("en-IN", { day:"numeric", month:"short", hour:"2-digit", minute:"2-digit" });
       row.append(el("span", "", `${when} · ${s.reason} · ${s.keys} data sets`));
-      row.appendChild(btn("Restore", "secondary", () => {
-        if (!confirm(`Restore the snapshot from ${when}?\n\nThis replaces the data currently on this ` +
-                     `device. A safety copy of the current data is taken first.`)) return;
+      row.appendChild(btn("Restore", "secondary", async () => {
+        if (!(await ApexDialog.confirm({ title: "Restore this snapshot?", danger: true, confirmLabel: "Restore",
+            message: "This replaces the data currently on this device. A safety copy of the current data is taken first.",
+            record: { label: when, lines: [`${s.reason} · ${s.keys} data sets`] } }))) return;
         ApexStore.getSnapshot(s.id).then(snap => {
           if (!snap || !snap.data){ apexSetMsg("That snapshot could not be read."); return; }
           apexSafetyBackup("pre-snapshot-restore");
@@ -801,12 +797,19 @@ const APEX_THEMES = [
    (cached by progression.js). Used only to decide what may be shown. */
 function apexOwnsItem(itemId){
   if (!itemId) return true;
+  /* Once the rewards module has loaded it decides (signed in, this device
+     linked, and the cache belongs to this account). */
+  if (window.ApexProgression && typeof ApexProgression.owns === "function") return ApexProgression.owns(itemId);
   try {
+    /* Early in start-up: the cache must belong to the signed-in account.
+       5.7: matched on the account id in the session, not the Player ID in
+       the profile, which may not have loaded yet. Only the signed-in
+       player's items count: another player on this device, or nobody
+       signed in, sees the free themes only. */
     const c = JSON.parse(localStorage.getItem("apexProgressionCache") || "null");
-    const me = JSON.parse(localStorage.getItem("apexCloudProfile") || "null");
-    /* Only the signed-in player's items count: another player on this device,
-       or nobody signed in, sees the free themes only. */
-    if (!c || !me || !me.player_id || c.player !== me.player_id) return false;
+    const s = JSON.parse(localStorage.getItem("apexCloudSession") || "null");
+    const me = s && s.user && s.user.id;
+    if (!c || !me || c.user !== me) return false;
     return !!(c.data && Array.isArray(c.data.owned) && c.data.owned.some(o => o.id === itemId));
   } catch (e) { return false; }
 }

@@ -22,7 +22,7 @@
    cannot be satisfied it fails loudly.
    ========================================== */
 
-const APEX_BUILD = "apex-5.6.0-p4";
+const APEX_BUILD = "apex-5.7.0";
 const SHELL = `${APEX_BUILD}-shell`;
 const NATIVE_WINDOW = /(^|\.)tauri\.localhost$/.test(self.location.hostname);
 
@@ -30,7 +30,8 @@ const SHELL_FILES = [
   "./", "./index.html",
   "./core.js", "./quotes.js", "./script.js", "./xp.js",
   "./charts.js", "./tests.js", "./finance.js", "./specialdays.js", "./platform.js",
-  "./design.css", "./nav.js", "./native.js", "./alarm.js",
+  "./design.css", "./design-57.css", "./dialogs.js", "./nav.js",
+  "./data57.js", "./home57.js", "./search57.js", "./analytics57.js", "./pages57.js", "./pyq-drive.js", "./native.js", "./alarm.js",
   "./quotes.txt", "./cloud-config.js", "./cloud.js", "./pyq.js", "./progression.js", "./analytics-advanced.js",
   "./icons/rewards/ember-64.png", "./icons/rewards/glacier-64.png", "./icons/rewards/mono-64.png", "./icons/rewards/gold-64.png",
   "./icons/rewards/ember-192.png", "./icons/rewards/glacier-192.png", "./icons/rewards/mono-192.png", "./icons/rewards/gold-192.png",
