@@ -45,6 +45,12 @@ def jwt(payload):
 NOW = int(time.time())
 ANON_KEY = jwt({"role": "anon", "iss": "supabase", "iat": NOW, "exp": NOW + 10 * 365 * 86400})
 SERVICE_KEY = jwt({"role": "service_role", "iss": "supabase", "iat": NOW, "exp": NOW + 10 * 365 * 86400})
+# 5.7: newer Supabase projects issue publishable keys, which are not JWTs.
+# The gateway below treats one the strict way: it is accepted in the apikey
+# header, a request without Authorization runs as the anonymous role, and a
+# bearer token that is not a JWT is refused.
+PUBLISHABLE_KEY = "sb_publishable_apexLocalTestKey_0123456789abcd"
+def _is_jwt(t): return t.count(".") == 2 and t.startswith("eyJ")
 URL = f"http://localhost:{GW_PORT}"
 
 MAILBOX = []
@@ -113,11 +119,17 @@ class Gateway(BaseHTTPRequestHandler):
         if self.path.startswith("/auth/v1/"): target = f"http://localhost:{GOTRUE_PORT}" + self.path[len("/auth/v1"):]
         elif self.path.startswith("/rest/v1/"): target = f"http://localhost:{PGRST_PORT}" + self.path[len("/rest/v1"):]
         else: return self.reply(404, b'{"message":"no route"}')
-        if self.headers.get("apikey") not in (ANON_KEY, SERVICE_KEY):
+        if self.headers.get("apikey") not in (ANON_KEY, SERVICE_KEY, PUBLISHABLE_KEY):
             return self.reply(401, b'{"message":"Invalid API key"}')
+        if self.headers.get("apikey") == PUBLISHABLE_KEY:
+            auth = self.headers.get("Authorization") or ""
+            if auth and not _is_jwt(auth[7:] if auth.lower().startswith("bearer ") else auth):
+                with open("/tmp/apex-refused.log", "a") as f: f.write(f"{self.command} {self.path}\n")
+                return self.reply(401, b'{"message":"Invalid JWT: the Authorization header must hold a JWT"}')
         n = int(self.headers.get("Content-Length") or 0); body = self.rfile.read(n) if n else None
         hdrs = {k: v for k, v in self.headers.items() if k.lower() not in ("host", "content-length", "connection")}
-        if "authorization" not in {k.lower() for k in hdrs}: hdrs["Authorization"] = "Bearer " + self.headers.get("apikey")
+        if "authorization" not in {k.lower() for k in hdrs}:
+            hdrs["Authorization"] = "Bearer " + (ANON_KEY if self.headers.get("apikey") == PUBLISHABLE_KEY else self.headers.get("apikey"))
         req = urllib.request.Request(target, data=body, headers=hdrs, method=self.command)
         try:
             with urllib.request.urlopen(req, timeout=30) as r: status, data, ct = r.status, r.read(), r.headers.get("Content-Type", "application/json")

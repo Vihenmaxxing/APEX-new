@@ -93,7 +93,7 @@ with sync_playwright() as pw:
     print("\n=== 2. ANDROID: READINESS CHECKLIST (plugin is a test double) ===")
     ctx = br.new_context(viewport={"width": 390, "height": 844}, service_workers="block", is_mobile=True, has_touch=True)
     ctx.add_init_script(FAKE_ANDROID)
-    p = ctx.new_page(); errs = []; p.on("pageerror", lambda e: errs.append(str(e)[:120])); p.on("dialog", lambda d: d.accept())
+    p = ctx.new_page(); errs = []; p.on("pageerror", lambda e: errs.append(str(e)[:120])); p.on("dialog", lambda d: d.accept()); p.add_init_script("window.__APEX_TEST_DIALOG__ = (kind, o) => kind === 'confirm' ? true : kind === 'choose' ? ((o.options || []).find(x => x.primary) || (o.options || [])[0] || {}).value : undefined;")
     p.goto(URL); p.wait_for_timeout(1200)
     check("The Android bridge finds the native plugin", p.evaluate("() => ApexNative.isAndroid && ApexNative.available"))
     open_alarm(p)

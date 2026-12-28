@@ -65,7 +65,7 @@ try:
         # ==============================================================
         print("\n=== 3. CHALLENGES ===")
         d = A.evaluate("() => ApexProgression.data()")
-        check("Today: 3, this week: 3, milestones: 14", len(d["daily"]) == 3 and len(d["weekly"]) == 3 and len(d["milestones"]) == 14)
+        check("Today: 4, this week: 5, milestones: 17 (5.7 adds tests and tasks)", len(d["daily"]) == 4 and len(d["weekly"]) == 5 and len(d["milestones"]) == 17)
         ready = [m["id"] for m in d["milestones"] if m["claimable"]]
         check("Milestones the history already meets are claimable", {"m-study-10h", "m-study-50h", "m-fit-days-10", "m-fit-days-30"} <= set(ready), str(ready))
         A.click(".rw-card:has-text('First ten hours') button:has-text('Claim reward')"); A.wait_for_timeout(1500)

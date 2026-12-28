@@ -30,7 +30,7 @@ def new_page(ctx):
     p = ctx.new_page()
     p._errs = []
     p.on("pageerror", lambda e: p._errs.append(str(e).split("\n")[0]))
-    p.on("dialog", lambda d: d.accept())
+    p.on("dialog", lambda d: d.accept()); p.add_init_script("window.__APEX_TEST_DIALOG__ = (kind, o) => kind === 'confirm' ? true : kind === 'choose' ? ((o.options || []).find(x => x.primary) || (o.options || [])[0] || {}).value : undefined;")
     return p
 
 def boot(p, wait=1500):
@@ -66,7 +66,7 @@ with sync_playwright() as pw:
     check("A daily quote is displayed", len(st["quote"]) > 10, st["quote"][:60])
     check("Special Days tile replaces Calendar on Home", "specialdays" in st["modules"] and "calendar" not in st["modules"], ",".join(m for m in st["modules"] if m))
     check("Old calendar page and code removed", st["calendarGone"])
-    check("Version shows 5.6", st["version"] == "v5.6" and st["appVersion"] == "5.6", f"{st['version']} / {st['appVersion']}")
+    check("Version shows 5.7", st["version"] == "v5.7" and st["appVersion"] == "5.7", f"{st['version']} / {st['appVersion']}")
     page.close(); ctx.close()
 
     # =====================================================================

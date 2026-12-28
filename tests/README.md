@@ -6,6 +6,12 @@ cd src && python3 -m http.server 8777 &
 python3 tests/suite.py
 ```
 
+5.7: `python3 tests/suite_57_parts2to5.py` (135), `python3 tests/cloud/test_57_cloud.py` (27),
+`python3 tests/suite_57_part1.py` (41), `python3 tests/cloud/test_57_server.py` (35),
+`python3 tests/cloud/test_57_app.py` (21). Add `APEX_TEST_KEY=publishable` before any app suite in
+tests/cloud to test with a newer Supabase publishable key (the test server then refuses a key sent as a
+bearer token, and logs refusals to /tmp/apex-refused.log).
+
 5.6 Part 1: `python3 tests/suite_56_part1.py` (113 checks, serves `src/` itself).
 
 5.6 Part 2 (needs PostgreSQL 16 and the PostgREST and Supabase Auth binaries; see `tests/cloud/stack.py`):

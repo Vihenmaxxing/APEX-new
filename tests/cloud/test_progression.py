@@ -57,9 +57,9 @@ try:
 
     # ==================================================================
     print("\n=== 2. ROTATION ===")
-    check("3 daily challenges, one per area", sorted(c["domain"] for c in p["daily"]) == ["fitness", "habits", "study"], str([c["id"] for c in p["daily"]]))
-    check("3 weekly challenges, one per area", sorted(c["domain"] for c in p["weekly"]) == ["fitness", "habits", "study"])
-    check("Milestones listed", len(p["milestones"]) == 14)
+    check("4 daily challenges, one per area (5.7: tasks added)", sorted(c["domain"] for c in p["daily"]) == ["fitness", "habits", "study", "tasks"], str([c["id"] for c in p["daily"]]))
+    check("5 weekly challenges, one per area (5.7: tests and tasks added)", sorted(c["domain"] for c in p["weekly"]) == ["fitness", "habits", "study", "tasks", "tests"])
+    check("Milestones listed (14 + 3 in 5.7)", len(p["milestones"]) == 17)
     check("Today's date is the player's local date", p["today"] == str(TODAY), p["today"])
     days = {psql(f"select string_agg(x, ',' order by x) from public.apex_rotation('daily', '{TODAY + dt.timedelta(days=i)}') x") for i in range(14)}
     check("The daily rotation changes from day to day", len(days) > 3, f"{len(days)} different sets in 14 days")

@@ -9,7 +9,7 @@ Supabase Auth and PostgREST.
 
     python3 tests/cloud/test_app_sync.py
 """
-import functools, json, pathlib, re, sys, threading, time, uuid
+import functools, json, os, pathlib, re, sys, threading, time, uuid
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import stack
@@ -23,6 +23,7 @@ APP = ThreadingHTTPServer(("localhost", 0), functools.partial(Quiet, directory=s
 threading.Thread(target=APP.serve_forever, daemon=True).start()
 APP_URL = f"http://localhost:{APP.server_address[1]}"
 
+DIALOG_ACCEPT = "window.__APEX_TEST_DIALOG__ = (kind, o) => kind === 'confirm' ? true : kind === 'choose' ? ((o.options || []).find(x => x.primary) || (o.options || [])[0] || {}).value : undefined;"
 RESULTS = []
 def check(name, ok, detail=""):
     RESULTS.append((name, bool(ok), detail))
@@ -40,12 +41,16 @@ def config(url=None, key=None, drive=True):
 
 def device(b, configured=True):
     ctx = b.new_context(timezone_id="Asia/Kolkata", service_workers="block", accept_downloads=True)
-    body = config(stack.URL, stack.ANON_KEY) if configured else config()
+    key = stack.PUBLISHABLE_KEY if os.environ.get("APEX_TEST_KEY") == "publishable" else stack.ANON_KEY
+    body = config(stack.URL, key) if configured else config()
     ctx.route("**/cloud-config.js", lambda r: r.fulfill(status=200, body=body, headers={"content-type": "application/javascript"}))
     ctx.route("https://www.googleapis.com/**", lambda r: r.fulfill(status=200, body=PDF, headers={"content-type": "application/pdf"}))
     p = ctx.new_page(); p._errs = []
     p.on("pageerror", lambda e: p._errs.append(str(e).split("\n")[0]))
     p.on("dialog", lambda d: d.accept())
+    # 5.7: APEX's own dialogs are answered the way the old browser dialogs were
+    # (OK / the first, recommended choice). Dialogs get their own tests.
+    p.add_init_script(DIALOG_ACCEPT)
     p._ctx = ctx
     return p
 
