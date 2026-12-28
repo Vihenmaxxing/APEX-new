@@ -1,6 +1,6 @@
 [package]
 name = "apex"
-version = "5.6.0"
+version = "5.7.0"
 description = "APEX Command Centre"
 authors = ["APEX"]
 edition = "2021"
@@ -16,7 +16,12 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["image-png"] }   # image-png: lets the window icon be set from a PNG (reward icons)
+tauri = { version = "2", features = ["image-png", "tray-icon"] }   # image-png: reward window icons; tray-icon: 5.7 system tray
+tauri-plugin-notification = "2"                                     # 5.7: Windows notifications for target reminders
+
+# 5.7: one APEX at a time on the desktop (it keeps running in the tray).
+[target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
+tauri-plugin-single-instance = "2"
 
 # Smaller, faster release binaries. APEX ships no heavy Rust logic, so the
 # whole app stays in the low tens of megabytes.
