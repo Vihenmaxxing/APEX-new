@@ -1,37 +1,83 @@
 name: Build Android APK
 
+# Builds the APEX Android app (a debug APK you can install on your phone)
+# on a GitHub-hosted Linux runner. Runs on every push to main that changes
+# the app, when a version tag (v5.8.0 …) is pushed, or by hand from the
+# Actions tab (Build Android APK → Run workflow).
+#
+# 5.8: rebuilt from scratch after the 5.7 builds failed.
+#   * The real cause was in the alarm plugin (android-plugins/apex-alarm/
+#     android/build.gradle): it uses AndroidX but did not ask for it, so the
+#     Java compile step failed. That file is fixed too.
+#   * The Android SDK licences are accepted before building, the APK gets
+#     APEX's real version (5.8.0, build = run number), and if anything fails
+#     the full Gradle log is uploaded as "android-build-logs" and the cause
+#     is printed in the run's summary.
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     tags: ['v*']
+    paths:
+      - 'src/**'
+      - 'android-plugins/**'
+      - 'src-tauri/tauri.conf.json'
+      - '.github/workflows/android.yml'
+
+# Only the newest push is built.
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
+
     steps:
-      - name: Checkout
+      - name: Check out the repository
         uses: actions/checkout@v4
 
-      - name: Setup Node
+      - name: Set up Node
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Setup Java
+      - name: Set up Java 21 (Capacitor 7 needs it)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
 
-      - name: Install Capacitor
+      - name: Set up the Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept the Android SDK licences
+        run: yes | sdkmanager --licenses > /dev/null || true
+
+      - name: Cache Gradle downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-cap7-${{ hashFiles('android-plugins/apex-alarm/android/build.gradle') }}
+          restore-keys: gradle-${{ runner.os }}-cap7-
+
+      - name: Read the APEX version
+        id: ver
         run: |
-          npm init -y
-          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          V=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "Building APEX $V (build ${{ github.run_number }})"
 
-      - name: Install the APEX alarm plugin (local, in this repo)
-        run: npm install ./android-plugins/apex-alarm
+      - name: Install Capacitor 7 and the APEX alarm plugin
+        run: |
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npm install --no-audit --no-fund ./android-plugins/apex-alarm
 
-      - name: Create Android project
+      - name: Create the Android project
         run: |
           npx cap init "APEX" "com.vihenmaxxing.apex" --web-dir src
           npx cap add android
@@ -45,14 +91,52 @@ jobs:
           grep -q "apex-alarm" cap-plugins.txt
           grep -q "apex-alarm" android/capacitor.settings.gradle
 
-      - name: Build debug APK
+      - name: Set the app version
+        run: |
+          sed -i -E "s/versionCode [0-9]+/versionCode ${{ github.run_number }}/" android/app/build.gradle
+          sed -i -E "s/versionName \"[^\"]*\"/versionName \"${{ steps.ver.outputs.version }}\"/" android/app/build.gradle
+          grep -E "versionCode|versionName" android/app/build.gradle
+
+      - name: Build the debug APK
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee ../gradle-build.log
+          exit ${PIPESTATUS[0]}
 
-      - name: Upload APK
+      - name: Name the APK
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/debug/app-debug.apk "out/APEX-${{ steps.ver.outputs.version }}-build${{ github.run_number }}.apk"
+          ls -la out
+
+      - name: Upload the APK
         uses: actions/upload-artifact@v4
         with:
           name: apex-android-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: out/*.apk
+          if-no-files-found: error
+
+      - name: Explain a failure
+        if: failure()
+        run: |
+          {
+            echo "## The Android build failed"
+            echo
+            echo "The lines below are the first errors Gradle reported. The full log is in the **android-build-logs** artifact on this run."
+            echo
+            echo '```'
+            if [ -f gradle-build.log ]; then grep -E -m 40 "error:|FAILURE|What went wrong|Could not|> Task .*FAILED|e: " gradle-build.log || tail -n 60 gradle-build.log; else echo "Gradle did not start: see the failed step above."; fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the build logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-build-logs
+          path: |
+            gradle-build.log
+            android/app/build/reports/
+            android/build/reports/
+          if-no-files-found: ignore
