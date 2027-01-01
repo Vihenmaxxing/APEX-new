@@ -1,4 +1,15 @@
-# APEX 5.7 — Study Command Centre
+# APEX 5.8 — Study Command Centre
+
+## APEX 5.8
+
+A digital or analogue clock; fully custom Monthly Targets with history; a
+separate Long-Term Goals page; 140 challenges in short, medium and long
+durations and five tiers; a much bigger Apex Store (accent colours, clock
+faces, heading fonts, badges, frames, more themes and icons) with your
+choices synced; a new Apex Credits token; Task Control removed; APEX's own
+PYQ reader with full screen and a book page-turn in two-page mode; and the
+Android build fixed. **Set-up steps (one SQL file to run), database changes
+and the test report: docs/CHANGELOG-5.8.md.**
 
 ## APEX 5.7
 
