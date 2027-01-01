@@ -57,9 +57,11 @@ try:
 
     # ==================================================================
     print("\n=== 2. ROTATION ===")
-    check("4 daily challenges, one per area (5.7: tasks added)", sorted(c["domain"] for c in p["daily"]) == ["fitness", "habits", "study", "tasks"], str([c["id"] for c in p["daily"]]))
-    check("5 weekly challenges, one per area (5.7: tests and tasks added)", sorted(c["domain"] for c in p["weekly"]) == ["fitness", "habits", "study", "tasks", "tests"])
-    check("Milestones listed (14 + 3 in 5.7)", len(p["milestones"]) == 17)
+    # 5.8: one challenge per area AND tier rotates in each day and week; no task challenges.
+    pairs = lambda lst: [(c["domain"], c["difficulty"]) for c in lst]
+    check("Today: one challenge per area and tier (5.8), no task challenges", len(set(pairs(p["daily"]))) == len(p["daily"]) >= 9 and {c["domain"] for c in p["daily"]} == {"study", "tests", "fitness", "habits"}, str([c["id"] for c in p["daily"]]))
+    check("This week: one per area and tier (5.8), including planning", len(set(pairs(p["weekly"]))) == len(p["weekly"]) >= 12 and {c["domain"] for c in p["weekly"]} == {"study", "tests", "fitness", "habits", "planning"})
+    check("Milestones listed (49 in 5.8)", len(p["milestones"]) == 49)
     check("Today's date is the player's local date", p["today"] == str(TODAY), p["today"])
     days = {psql(f"select string_agg(x, ',' order by x) from public.apex_rotation('daily', '{TODAY + dt.timedelta(days=i)}') x") for i in range(14)}
     check("The daily rotation changes from day to day", len(days) > 3, f"{len(days)} different sets in 14 days")
@@ -124,9 +126,10 @@ try:
     v = float(psql(f"select public.apex_metric('{uid(C_NAME)}', 'study_minutes', '1900-01-01', '2100-01-01')"))
     check("Malformed minutes or dates are ignored, not errors", v == 960, str(v))
     rest_week = next((c for c in prog(C)["weekly"] if c["domain"] == "fitness"), None)
-    check("Weekly fitness challenges ask for days, not volume (no more than 4 days or 12 km)",
-          all(float(t) <= 12 for t in psql("select string_agg(target::text, ',') from public.challenge_defs where cadence='weekly' and domain='fitness'").split(",")))
-    check("A recovery challenge rewards logged rest days", psql("select count(*) from public.challenge_defs where metric = 'rest_days'") == "2")
+    wf = json.loads(psql("select json_agg(json_build_object('m', metric, 't', target)) from public.challenge_defs where cadence='weekly' and domain='fitness' and active"))
+    check("Weekly fitness challenges stay modest (no more than 4 days, 12 km or 2 h of football)",
+          all((x["m"] == "football_minutes" and float(x["t"]) <= 120) or (x["m"] != "football_minutes" and float(x["t"]) <= 12) for x in wf), str(wf))
+    check("Recovery challenges reward logged rest days", int(psql("select count(*) from public.challenge_defs where metric = 'rest_days' and active")) >= 2)
 
     # ==================================================================
     print("\n=== 5. STARTING GRANT FROM PAST HISTORY ===")
@@ -159,18 +162,18 @@ try:
     r = buy(F, "theme-ocean")
     check("Not enough credits: refused, nothing changes", r["ok"] is False and r["reason"] == "insufficient" and prog(F)["balance"] == 0)
     r = buy(D, "theme-ocean")
-    check("A purchase takes the price and gives the item", r["ok"] and r["balance"] == 185 and "theme-ocean" in [o["id"] for o in prog(D)["owned"]], json.dumps(r))
+    check("A purchase takes the price (180 in 5.8) and gives the item", r["ok"] and r["balance"] == 155 and "theme-ocean" in [o["id"] for o in prog(D)["owned"]], json.dumps(r))
     r = buy(D, "theme-ocean")
-    check("An owned item cannot be bought again", r["ok"] is False and r["reason"] == "owned" and prog(D)["balance"] == 185)
+    check("An owned item cannot be bought again", r["ok"] is False and r["reason"] == "owned" and prog(D)["balance"] == 155)
     r = buy(D, "theme-midnight-gold")
     check("Level-only items cannot be bought", r["reason"] == "not_for_sale")
     r = buy(D, "no-such-item")
     check("Unknown items are refused", r["reason"] == "unknown")
     res = []
-    ths = [threading.Thread(target=lambda it=it: res.append(buy(D, it))) for it in ["theme-sakura", "theme-solar", "style-glass", "icon-mono"]]
+    ths = [threading.Thread(target=lambda it=it: res.append(buy(D, it))) for it in ["accent-coral", "style-rounded", "frame-steel", "badge-scholar"]]
     [t.start() for t in ths]; [t.join() for t in ths]
     bal = prog(D)["balance"]
-    check("Simultaneous purchases can never overspend (185 credits buys only one 180–250 item)", sum(1 for r in res if r.get("ok")) == 1 and bal >= 0, f"bought {sum(1 for r in res if r.get('ok'))}, balance {bal}")
+    check("Simultaneous purchases can never overspend (155 credits buys only one 120–150 item)", sum(1 for r in res if r.get("ok")) == 1 and bal >= 0, f"bought {sum(1 for r in res if r.get('ok'))}, balance {bal}")
     lg = prog(D)["ledger"]
     check("Every gain and spend is in the history with the balance after it", [x["kind"] for x in lg][-1] == "grant" and all(x["balance"] >= 0 for x in lg))
     total = int(psql(f"select coalesce(sum(amount),0) from public.credit_ledger where user_id = '{uid(D_NAME)}'"))

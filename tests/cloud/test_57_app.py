@@ -27,10 +27,11 @@ try:
         try: wait_rewards(A); ok = True
         except Exception: ok = False
         check("Credits and challenges are fetched after sign-in and the first sync", ok)
-        check("The header shows the balance (◆ 0), not just “Rewards”", A.text_content("#headerCredits").strip() == "◆ 0", A.text_content("#headerCredits"))
+        check("The header shows the balance (5.8: token 0), not just “Rewards”", A.locator("#headerCredits .apex-token").count() == 1 and A.text_content("#headerCredits").strip() == "0", A.text_content("#headerCredits"))
         A.evaluate("() => apexOpenPage('rewards')"); A.wait_for_timeout(400)
-        check("The page shows today's, this week's and milestone challenges",
-              A.locator("#rewardsRoot .rw-section").count() == 3 and A.locator("#rewardsRoot .rw-card").count() == 4 + 5 + 17)
+        dd = A.evaluate("() => ApexProgression.data()")
+        check("The page shows today's, this week's, this month's and milestone challenges (5.8)",
+              A.locator("#rewardsRoot .rw-section").count() == 4 and A.locator("#rewardsRoot .rw-card").count() == len(dd["daily"]) + len(dd["weekly"]) + len(dd["monthly"]) + len(dd["milestones"]))
 
         # ==============================================================
         print("\n=== 2. THE 5.6 FAILURE: PROFILE NOT LOADED ===")
@@ -41,7 +42,7 @@ try:
         check("Profile missing after a restart", A.evaluate("() => ApexCloud.profile()") is None)
         try: wait_rewards(A); ok = True
         except Exception: ok = False
-        check("Rewards still load (5.6 showed nothing until the profile loaded)", ok and A.evaluate("() => ApexProgression.data().daily.length") == 4)
+        check("Rewards still load (5.6 showed nothing until the profile loaded)", ok and A.evaluate("() => ApexProgression.data().daily.length") >= 9)
         A._ctx.unroute("**/rest/v1/rpc/my_profile")
 
         # ==============================================================
@@ -63,22 +64,18 @@ try:
 
         # ==============================================================
         print("\n=== 4. CLAIMING SENDS NEW RECORDS FIRST, AND PAYS ONCE ===")
-        A.evaluate("() => apexOpenPage('tasks')")
+        # 5.8: Task Control is removed; five study subjects complete the "Five subjects" milestone.
         for i in range(5):
-            A.fill("#taskInput", f"Task {i}"); A.click("#addTaskButton")
-        A.wait_for_timeout(100)
-        for i in range(5):
-            A.click(f"#taskList li:has-text('Task {i}') input[type=checkbox]")
-        A.wait_for_timeout(100)
+            A.evaluate(f"() => saveStudyRecord({{ subject: 'Subject {i}', chapter: 'C', minutes: 30, date: ApexData.today(), type: 'Learning', notes: '', createdAt: new Date().toISOString() }})")
+        A.wait_for_timeout(200)
         A.evaluate("() => apexOpenPage('rewards')")
-        A.wait_for_function("() => { const d = ApexProgression.data(); const t = d && d.daily.find(c => c.domain === 'tasks'); return t && t.value >= 5; }", timeout=15000)
-        check("Opening Rewards counts tasks ticked moments ago (no manual sync)", True)
+        A.wait_for_function("() => { const d = ApexProgression.data(); const t = d && d.milestones.find(c => c.id === 'm-subjects-5'); return t && t.value >= 5; }", timeout=15000)
+        check("Opening Rewards counts study logged moments ago (no manual sync)", True)
         before = len(ledger(U))
-        card = A.locator("#rewardsRoot .rw-card:has(.rw-domain:text-is('tasks'))").first
-        A.evaluate("() => { const c = [...document.querySelectorAll('#rewardsRoot .rw-card')].find(x => x.querySelector('.rw-domain') && x.querySelector('.rw-domain').textContent === 'tasks' && x.querySelector('button')); const btn = c.querySelector('button'); btn.click(); btn.click(); btn.click(); }")
+        A.evaluate("() => { const c = [...document.querySelectorAll('#rewardsRoot .rw-card')].find(x => x.textContent.includes('Five subjects') && x.querySelector('button')); const btn = c.querySelector('button'); btn.click(); btn.click(); btn.click(); }")
         A.wait_for_timeout(2500)
         led = ledger(U)
-        check("Pressing Claim three times pays exactly once", len(led) == before + 1 and any(x["ref"].startswith("d-tasks") for x in led), json.dumps(led))
+        check("Pressing Claim three times pays exactly once", len(led) == before + 1 and any(x["ref"].startswith("m-subjects-5") for x in led), json.dumps(led))
         check("The card then shows Claimed", "Claimed" in A.inner_text("#rewardsRoot"))
 
         A.evaluate("() => apexOpenPage('tests')"); A.wait_for_timeout(200)
@@ -99,12 +96,12 @@ try:
         A.click(".rw-card:has-text('Ember icon') button:has-text('Buy')")
         A.wait_for_selector("dialog.apex-dlg[open]")
         t = A.inner_text("dialog.apex-dlg[open]")
-        check("The purchase dialog names the item, price and what is left", "Ember icon" in t and "100 ◆" in t and f"{bal + 200 - 100} ◆ left" in t, t[:140].replace("\n", " | "))
+        check("The purchase dialog names the item, price and what is left (5.8: 120 credits)", "Ember icon" in t and "120 credits" in t and f"{bal + 200 - 120} credits left" in t, t[:140].replace("\n", " | "))
         A.click("dialog.apex-dlg[open] .apex-dlg-cancel"); A.wait_for_timeout(400)
         check("Cancel buys nothing", not A.evaluate("() => ApexProgression.owns('icon-ember')") and A.evaluate("() => ApexProgression.data().balance") == bal + 200)
         A.click(".rw-card:has-text('Ember icon') button:has-text('Buy')"); A.wait_for_selector("dialog.apex-dlg[open]")
         A.click("dialog.apex-dlg[open] .apex-dlg-confirm"); A.wait_for_timeout(1500)
-        check("Confirming buys it once", A.evaluate("() => ApexProgression.owns('icon-ember')") and A.evaluate("() => ApexProgression.data().balance") == bal + 100)
+        check("Confirming buys it once", A.evaluate("() => ApexProgression.owns('icon-ember')") and A.evaluate("() => ApexProgression.data().balance") == bal + 80)
 
         # ==============================================================
         print("\n=== 6. A SECOND DEVICE, AND SIGNING OUT ===")
@@ -113,7 +110,7 @@ try:
         open_account(B); B.wait_for_timeout(300); wait_synced(B)
         try: wait_rewards(B); ok = True
         except Exception: ok = False
-        check("Signing in on another device shows the same balance", ok and B.evaluate("() => ApexProgression.data().balance") == bal + 100)
+        check("Signing in on another device shows the same balance", ok and B.evaluate("() => ApexProgression.data().balance") == bal + 80)
         check("…and the purchased item", B.evaluate("() => ApexProgression.owns('icon-ember')"))
         B.evaluate("() => ApexCloud.signOut()"); B.wait_for_timeout(400)
         check("Signed out: no credits shown, header back to Rewards", B.evaluate("() => ApexProgression.data()") is None and "Rewards" in B.text_content("#headerCredits"))

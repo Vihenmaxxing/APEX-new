@@ -19,6 +19,7 @@ GOTRUE = os.environ.get("APEX_GOTRUE", "/tmp/gotrue/auth")
 GOTRUE_MIGRATIONS = os.path.join(os.path.dirname(GOTRUE), "migrations")
 SCHEMA = pathlib.Path(__file__).resolve().parents[2] / "supabase" / "apex-schema.sql"
 PROGRESSION = pathlib.Path(__file__).resolve().parents[2] / "supabase" / "apex-progression.sql"
+UPGRADE58 = pathlib.Path(__file__).resolve().parents[2] / "supabase" / "apex-5.8.sql"
 
 PGDATA, PGPORT = "/tmp/apex-pgdata", 54329
 PIDFILE = "/tmp/apex-stack.pids"
@@ -166,6 +167,7 @@ class Stack:
         if fresh: self.bootstrap()
         psql(SCHEMA.read_text())          # applying it on every start also tests that it is re-runnable
         psql(PROGRESSION.read_text())
+        psql(UPGRADE58.read_text())       # 5.8: always last
         psql("notify pgrst, 'reload schema';")
         for cls, port in [(SMTPHandler, SMTP_PORT)]:
             srv = ReusableTCPServer(("localhost", port), cls)

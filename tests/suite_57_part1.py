@@ -25,9 +25,10 @@ def check(name, ok, detail=""):
 
 SEED = """() => {
   const t = new Date(); const k = d => d.toISOString().slice(0, 10); const today = k(new Date(t.getTime() + 5.5*3600e3));
-  localStorage.setItem('apexTasks', JSON.stringify([
-    {id: 'task-a', text: 'Finish physics worksheet', completed: false, day: today},
-    {id: 'task-b', text: 'Email the coach', completed: false, day: today}]));
+  /* 5.8: Task Control is removed; the dialog checks run on monthly targets. */
+  localStorage.setItem('apexCustomTargets', JSON.stringify([
+    {id: 'mt-a', month: today.slice(0, 7), title: 'Finish physics worksheet', type: 'completion', status: 'active', createdAt: t.toISOString()},
+    {id: 'mt-b', month: today.slice(0, 7), title: 'Email the coach', type: 'completion', status: 'active', createdAt: t.toISOString()}]));
   localStorage.setItem('apexHabits', JSON.stringify([{id: 'hab-1', name: 'Read 20 minutes', description: 'Fiction or non-fiction', category: 'Mental', createdAt: '2026-11-01T00:00:00Z'}]));
   localStorage.setItem('apexHabitLogs', JSON.stringify([{habitId: 'hab-1', date: today, completed: true, note: ''}]));
   localStorage.setItem('apexFitnessRecords', JSON.stringify([
@@ -81,39 +82,39 @@ with sync_playwright() as pw:
     check("Clean launch: no errors, no failed start-up steps", not P._errs and P.evaluate("() => ApexBoot.failures.length") == 0, "; ".join(P._errs[:2]))
 
     # =====================================================================
-    print("\n=== B. TASKS: EDIT, DELETE, COMPLETION DAY ===")
-    P.evaluate("() => apexOpenPage('tasks')"); P.wait_for_timeout(200)
-    P.click("#taskList li:has-text('Email the coach') .task-edit"); wait_dlg(P)
-    check("Edit opens an APEX dialog naming the task", "Email the coach" in dlg(P).inner_text() and dlg(P).locator("input").input_value() == "Email the coach")
+    print("\n=== B. DIALOGS: EDIT AND DELETE (5.8: on a monthly target; Task Control was removed) ===")
+    P.evaluate("() => apexOpenPage('targets')"); P.wait_for_timeout(200)
+    row = lambda name: f"#targetsRoot .mt-item:has-text('{name}')"
+    P.click(row("Email the coach") + " button:has-text('Edit')"); wait_dlg(P)
+    check("Edit opens an APEX dialog naming the target", "Email the coach" in dlg(P).inner_text() and dlg(P).locator("input").first.input_value() == "Email the coach")
     styles = P.evaluate("""() => { const d = document.querySelector('dialog.apex-dlg[open]'), cs = getComputedStyle(d), btn = d.querySelector('.apex-dlg-confirm'), card = document.querySelector('.card');
       return { radius: cs.borderTopLeftRadius, cardRadius: card ? getComputedStyle(card).borderTopLeftRadius : '', font: cs.fontFamily, btnRadius: getComputedStyle(btn).borderTopLeftRadius,
                ctl: getComputedStyle(document.documentElement).getPropertyValue('--r-ctl').trim(), bg: cs.backgroundImage } }""")
     check("The dialog uses APEX's card corners, control corners and surface", styles["radius"] == styles["cardRadius"] == "18px" and styles["btnRadius"] == styles["ctl"] and "gradient" in styles["bg"], json.dumps(styles)[:160])
     P.keyboard.press("Escape"); P.wait_for_timeout(150)
-    check("Escape cancels and changes nothing", dlg(P).count() == 0 and P.evaluate("() => tasks.find(t => t.id === 'task-b').text") == "Email the coach")
-    P.click("#taskList li:has-text('Email the coach') .task-edit"); wait_dlg(P)
-    dlg(P).locator("input").fill("   "); dlg(P).locator(".apex-dlg-confirm").click(); P.wait_for_timeout(100)
-    check("An empty task is refused with a message in the dialog", "needed" in dlg(P).locator(".apex-dlg-error").inner_text())
-    dlg(P).locator("input").fill("Email the coach about Saturday"); P.keyboard.press("Enter"); P.wait_for_timeout(200)
-    check("Saving updates the task and keeps its id", P.evaluate("() => { const t = JSON.parse(localStorage.getItem('apexTasks')).find(t => t.id === 'task-b'); return t && t.text; }") == "Email the coach about Saturday")
-    check("A short confirmation appears", "Task updated" in P.inner_text("#apexFeedback"))
-    P.click("#taskList li:has-text('Finish physics') input[type=checkbox]"); P.wait_for_timeout(150)
-    tk = P.evaluate("() => tasks.find(t => t.id === 'task-a')")
-    today = P.evaluate("() => localDateKey()")
-    check("Ticking a task records the day it was done", tk["completed"] and tk.get("doneDay") == today, json.dumps(tk))
-    P.click("#taskList li:has-text('Finish physics') input[type=checkbox]"); P.wait_for_timeout(150)
-    check("Unticking removes that day", "doneDay" not in P.evaluate("() => tasks.find(t => t.id === 'task-a')"))
-    P.click("#taskList li:has-text('Finish physics') .record-delete"); wait_dlg(P)
+    check("Escape cancels and changes nothing", dlg(P).count() == 0 and P.evaluate("() => ApexTargets.load().find(t => t.id === 'mt-b').title") == "Email the coach")
+    P.click(row("Email the coach") + " button:has-text('Edit')"); wait_dlg(P)
+    dlg(P).locator("input").first.fill("   "); dlg(P).locator(".apex-dlg-confirm").click(); P.wait_for_timeout(100)
+    check("An empty name is refused with a message in the dialog", dlg(P).locator(".apex-dlg-error").inner_text().strip() != "")
+    dlg(P).locator("input").first.fill("Email the coach about Saturday"); dlg(P).locator(".apex-dlg-confirm").click(); P.wait_for_timeout(200)
+    check("Saving updates the target and keeps its id", P.evaluate("() => { const t = JSON.parse(localStorage.getItem('apexCustomTargets')).find(t => t.id === 'mt-b'); return t && t.title; }") == "Email the coach about Saturday")
+    check("A short confirmation appears", "Target updated" in P.inner_text("#apexFeedback"))
+    P.click(row("Finish physics") + " button:has-text('Mark done')"); P.wait_for_timeout(150)
+    tk = P.evaluate("() => ApexTargets.load().find(t => t.id === 'mt-a')")
+    check("Marking a target done records when", tk["status"] == "completed" and bool(tk.get("completedAt")), json.dumps(tk)[:120])
+    P.click(row("Finish physics") + " button:has-text('Mark not done')"); P.wait_for_timeout(150)
+    check("Marking it not done removes that", "completedAt" not in P.evaluate("() => ApexTargets.load().find(t => t.id === 'mt-a')"))
+    P.click(row("Finish physics") + " .record-delete"); wait_dlg(P)
     focused = P.evaluate("() => document.activeElement && document.activeElement.textContent")
-    check("Deleting asks first, names the task, and starts on Cancel", "Finish physics worksheet" in dlg(P).inner_text() and focused == "Cancel", focused)
+    check("Deleting asks first, names the target, and starts on Cancel", "Finish physics worksheet" in dlg(P).inner_text() and focused == "Cancel", focused)
     P.keyboard.press("Enter"); P.wait_for_timeout(150)
-    check("Enter on the starting button cancels: the task stays", P.evaluate("() => tasks.length") == 2)
-    P.click("#taskList li:has-text('Finish physics') .record-delete"); wait_dlg(P)
+    check("Enter on the starting button cancels: the target stays", P.evaluate("() => ApexTargets.load().length") == 2)
+    P.click(row("Finish physics") + " .record-delete"); wait_dlg(P)
     P.mouse.click(5, 5); P.wait_for_timeout(150)
-    check("Clicking outside the dialog cancels", dlg(P).count() == 0 and P.evaluate("() => tasks.length") == 2)
-    P.click("#taskList li:has-text('Finish physics') .record-delete"); wait_dlg(P)
+    check("Clicking outside the dialog cancels", dlg(P).count() == 0 and P.evaluate("() => ApexTargets.load().length") == 2)
+    P.click(row("Finish physics") + " .record-delete"); wait_dlg(P)
     dlg(P).locator(".apex-dlg-confirm").click(); P.wait_for_timeout(200)
-    check("Confirming deletes the task, from storage too", P.evaluate("() => JSON.parse(localStorage.getItem('apexTasks')).map(t => t.id)") == ["task-b"])
+    check("Confirming deletes the target, from storage too", P.evaluate("() => JSON.parse(localStorage.getItem('apexCustomTargets')).map(t => t.id)") == ["mt-b"])
 
     # =====================================================================
     print("\n=== C. STUDY, HABITS, FITNESS ===")

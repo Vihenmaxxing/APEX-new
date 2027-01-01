@@ -6,6 +6,11 @@ cd src && python3 -m http.server 8777 &
 python3 tests/suite.py
 ```
 
+5.8: `python3 tests/suite_58.py` (131, serves `src/` itself), `python3 tests/cloud/test_58_server.py` (76),
+`python3 tests/cloud/test_58_app.py` (36; also with `APEX_TEST_KEY=publishable`). The local stack now also
+loads `supabase/apex-5.8.sql`, so every cloud suite runs against the 5.8 database. Older suites were updated
+where 5.8 changed what they checked on purpose (Task Control removed, prices, challenge counts, the token).
+
 5.7: `python3 tests/suite_57_parts2to5.py` (135), `python3 tests/cloud/test_57_cloud.py` (27),
 `python3 tests/suite_57_part1.py` (41), `python3 tests/cloud/test_57_server.py` (35),
 `python3 tests/cloud/test_57_app.py` (21). Add `APEX_TEST_KEY=publishable` before any app suite in

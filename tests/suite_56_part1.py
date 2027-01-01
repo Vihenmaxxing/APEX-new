@@ -66,7 +66,7 @@ with sync_playwright() as pw:
     check("A daily quote is displayed", len(st["quote"]) > 10, st["quote"][:60])
     check("Special Days tile replaces Calendar on Home", "specialdays" in st["modules"] and "calendar" not in st["modules"], ",".join(m for m in st["modules"] if m))
     check("Old calendar page and code removed", st["calendarGone"])
-    check("Version shows 5.7", st["version"] == "v5.7" and st["appVersion"] == "5.7", f"{st['version']} / {st['appVersion']}")
+    check("Version shows 5.8", st["version"] == "v5.8" and st["appVersion"] == "5.8", f"{st['version']} / {st['appVersion']}")
     page.close(); ctx.close()
 
     # =====================================================================

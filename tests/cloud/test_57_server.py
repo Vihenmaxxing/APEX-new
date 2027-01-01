@@ -59,7 +59,7 @@ try:
     ])
     st, p = prog(T)
     check("my_progression answers despite malformed records", st == 200 and "balance" in p, f"{st} {str(p)[:160]}")
-    check("…with every challenge present", st == 200 and len(p["daily"]) == 4 and len(p["weekly"]) == 5 and len(p["milestones"]) == 17)
+    check("…with every challenge present (5.8 counts)", st == 200 and len(p["daily"]) >= 9 and len(p["weekly"]) >= 12 and len(p["monthly"]) == 32 and len(p["milestones"]) == 49)
     check("Bad values count as missing; good ones still count (75 study minutes today)", metric(BAD, "study_minutes") == 75)
     check("A habit flag that cannot be read counts as not done", metric(BAD, "habit_checkins") == 1)
     check("An unreadable EXP total counts as level 1", st == 200 and p["level"] == 1)
@@ -105,12 +105,10 @@ try:
     check("Tasks count on the day they were ticked off (3 today)", metric(K, "tasks_done") == 3)
     check("…and only ticked tasks count", metric(K, "tasks_done", yday, TODAY) == 4)
     check("Task days are counted (2 days this week or earlier)", metric(K, "task_days", yday, TODAY) == 2)
-    d = next(c for c in prog(B)[1]["daily"] if c["domain"] == "tasks")
-    check("Today's tasks challenge shows 3 done", d["value"] == 3 and d["claimable"] == (d["target"] <= 3), json.dumps(d)[:140])
-    if d["claimable"]:
-        r = claim(B, d["id"]); check("Claiming today's tasks challenge pays", r.get("ok"))
-    else:
-        r = claim(B, d["id"]); check("Today's harder tasks challenge is refused until done", r.get("reason") == "not_done")
+    # 5.8: Task Control is removed. Tasks are still measured (history), but no task challenge is offered or paid.
+    pb = prog(B)[1]
+    check("5.8: no task challenge is offered any more", not any(c["domain"] == "tasks" for c in pb["daily"] + pb["weekly"] + pb["monthly"] + pb["milestones"]))
+    r = claim(B, "d-tasks-3"); check("5.8: a task challenge cannot be claimed", r.get("ok") is False)
 
     # ==================================================================
     print("\n=== 4. AUDIT, RE-RUNNING, AND SEPARATION ===")
@@ -121,11 +119,11 @@ try:
         check(f"History adds up to the balance ({name[:2]})", sum(led) == bal and (not last or int(last) == bal), f"{sum(led)} vs {bal}")
     before = {n: psql(f"select balance from public.wallets where user_id = '{uid(n)}'") for n in (N, K, BAD)}
     claims_before = psql("select count(*) from public.challenge_claims")
-    psql(stack.PROGRESSION.read_text())
+    psql(stack.PROGRESSION.read_text()); psql(stack.UPGRADE58.read_text())      # 5.8: always followed by apex-5.8.sql
     after = {n: psql(f"select balance from public.wallets where user_id = '{uid(n)}'") for n in (N, K, BAD)}
     check("Re-running apex-progression.sql changes no balance", before == after)
     check("…and keeps every claim", psql("select count(*) from public.challenge_claims") == claims_before)
-    check("…and the five areas are still allowed", psql("select count(distinct domain) from public.challenge_defs where active") == "5")
+    check("…and the areas are still allowed (5.8: study, tests, fitness, habits, planning, level)", psql("select count(distinct domain) from public.challenge_defs where active") == "6")
     st, r = call("GET", "/rest/v1/challenge_claims?select=user_id", token=A)
     check("A player sees only their own claims", st == 200 and {x["user_id"] for x in r} == {uid(N)})
     for f in ["apex_num", "apex_flag", "apex_day", "apex_metric"]:
@@ -138,7 +136,7 @@ try:
     print("\n=== 5. NEWER SUPABASE KEYS (sb_publishable_…) ===")
     PK = stack.PUBLISHABLE_KEY
     st, items = call("GET", "/rest/v1/store_items?select=id", key=PK)
-    check("The Store loads with the publishable key alone", st == 200 and len(items) == 19, str(st))
+    check("The Store loads with the publishable key alone", st == 200 and len(items) == 54, str(st))
     st, _ = call("GET", "/rest/v1/store_items?select=id", key=PK, headers={"Authorization": "Bearer " + PK})
     check("The test server is strict: a publishable key as a bearer token is refused", st == 401)
     st, p = rpc("my_progression", {"p_tz": TZ}, A, key=PK)

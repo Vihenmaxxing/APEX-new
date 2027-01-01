@@ -238,31 +238,33 @@ with sync_playwright() as pw:
     check("Deleting a pinned day removes its countdown", P.locator("#homePinned .pin-card").count() == 1)
 
     # =====================================================================
-    print("\n=== 4. MONTHLY STUDY TARGETS ===")
+    print("\n=== 4. MONTHLY TARGETS (5.8: custom targets; see tests/suite_58.py for the full set) ===")
     P.evaluate("() => apexOpenPage('home')"); P.wait_for_timeout(200)
     act = P.evaluate(f"() => ApexHome.monthActuals('{MONTH}')")
-    subs = P.evaluate("() => ApexData.subjectList()")
-    form = {"totalHours": 10, "sessions": 5, "chapters": 2}
-    for i, s_ in enumerate(subs): form[f"h{i}"] = 4 if s_ == "Physics" else ""; form[f"c{i}"] = 1 if s_ == "Physics" else ""
-    ans(P, form); P.evaluate(f"() => ApexHome._editMonth('{MONTH}')"); P.wait_for_timeout(250)
     exp_min = P.evaluate(f"() => ApexData.study().filter(r => r.date.startsWith('{MONTH}') && !r.isTest).reduce((s, r) => s + r.minutes, 0)")
-    check("Progress is counted from the Study Logs", act["minutes"] == exp_min and act["sessions"] == P.evaluate(f"() => ApexData.study().filter(r => r.date.startsWith('{MONTH}') && !r.isTest).length"))
+    check("Study totals for the month are still counted from the Study Logs", act["minutes"] == exp_min and act["sessions"] == P.evaluate(f"() => ApexData.study().filter(r => r.date.startsWith('{MONTH}') && !r.isTest).length"))
+    P.evaluate(f"""() => ApexStore.write('apexCustomTargets', [
+        {{ id: 'h10', month: '{MONTH}', title: 'Study 10 hours', type: 'numeric', track: 'study_hours', target: 10, unit: 'h', progress: 0, status: 'active', createdAt: '{MONTH}-01T00:00:00Z' }},
+        {{ id: 'phc', month: '{MONTH}', title: 'Physics chapters', type: 'numeric', track: 'chapters', subject: 'Physics', target: 1, unit: 'chapters', progress: 0, status: 'active', createdAt: '{MONTH}-01T00:00:00Z' }},
+        {{ id: 'old', month: '{PREV_MONTH}', title: 'Last month target', type: 'completion', status: 'completed', completedAt: '{PREV_MONTH}-20T00:00:00Z', createdAt: '{PREV_MONTH}-01T00:00:00Z' }}])""")
+    P.evaluate("() => ApexHome.renderAll()"); P.wait_for_timeout(150)
     t = text(P, "#homeMonthly")
-    check("Targets show actual / target and a percentage", "Total study hours" in t and "/ 10 h" in t and "%" in t, t[:200].replace("\n", " | "))
-    check("Subject targets are shown", "Physics · hours" in t and "Physics · chapters" in t)
+    check("Targets show actual / target and a percentage", "Study 10 hours" in t and "/ 10 h" in t and "%" in t, t[:200].replace("\n", " | "))
     ch = P.evaluate(f"() => ApexData.chapters().filter(c => c.date.startsWith('{MONTH}'))")
     check("Chapters finished include those recorded in the XP history before 5.7", any(c["chapter"] == "Optics" and c["source"] == "xp" for c in ch) == (DAYS[41][:7] == MONTH), json.dumps(ch)[:160])
+    before = P.evaluate("() => ApexTargets.measure(ApexTargets.load().find(t => t.id === 'phc'))")
     P.evaluate("() => saveStudyRecord({subject: 'Physics', chapter: 'Thermodynamics', minutes: 60, date: ApexData.today(), type: 'Learning', notes: '', chapterDone: true, createdAt: new Date().toISOString()})"); P.wait_for_timeout(300)
-    check("A chapter marked finished in the logger counts", P.evaluate(f"() => ApexHome.monthActuals('{MONTH}').chapters") == act["chapters"] + 1)
-    P.click("#homeMonthly .hm-nav button[aria-label='Previous month']"); P.wait_for_timeout(150)
-    check("Previous months can be inspected", PREV_MONTH[:4] in text(P, "#homeMonthly") and "finished month" in text(P, "#homeMonthly"))
-    check("The current month's targets are kept when moving away", P.evaluate(f"() => JSON.parse(localStorage.getItem('apexMonthlyTargets')).some(m => m.id === '{MONTH}' && m.totalHours === 10)"))
-    P.click("#homeMonthly .hm-nav button[aria-label='Next month']"); P.wait_for_timeout(100)
+    check("A chapter marked finished in the logger counts", P.evaluate("() => ApexTargets.measure(ApexTargets.load().find(t => t.id === 'phc'))") == before + 1)
+    P.evaluate("() => apexOpenPage('targets')"); P.wait_for_timeout(200)
+    P.click("#targetsRoot .hm-nav button[aria-label='Previous month']"); P.wait_for_timeout(150)
+    check("Previous months can be inspected", "Last month target" in text(P, "#targetsRoot"))
+    check("The current month's targets are kept when moving away", P.evaluate(f"() => ApexTargets.load().some(t => t.id === 'h10' && t.month === '{MONTH}')"))
+    P.evaluate("() => apexOpenPage('home')"); P.wait_for_timeout(100)
 
     # =====================================================================
     print("\n=== 5. ANALYTICS ===")
     P.evaluate("() => apexOpenPage('analytics')"); P.wait_for_timeout(300)
-    for tb in ["study", "tests", "fitness", "habits", "finance", "tasks"]:
+    for tb in ["study", "tests", "fitness", "habits", "finance"]:      # 5.8: no Tasks tab
         P.evaluate(f"() => ApexAnalytics.show('{tb}', '90')"); P.wait_for_timeout(150)
         body = text(P, "#anBody")
         check(f"Analytics → {tb}: draws from real records, no NaN or undefined", len(body) > 80 and "NaN" not in body and "undefined" not in body and "Infinity" not in body, body[:90].replace("\n", " | "))
@@ -280,10 +282,10 @@ with sync_playwright() as pw:
     P.evaluate("() => ApexAnalytics.show('finance', 'all')"); P.wait_for_timeout(150)
     check("Finance: in, out and net", "₹2,000" in text(P, "#anBody") and "₹1,000" in text(P, "#anBody"))
     P.evaluate("() => ApexAnalytics.show('tasks', 'all')"); P.wait_for_timeout(150)
-    check("Tasks: completion rate", "67%" in text(P, "#anBody"))
+    check("5.8: the removed Tasks tab falls back to Study instead of breaking", "could not be drawn" not in text(P, "#anBody") and P.locator("#anRoot [data-tab=study].on").count() == 1)
     E = new_page(b.new_context(timezone_id="Asia/Kolkata")); boot(E, seed=False)
     E.evaluate("() => apexOpenPage('analytics')"); E.wait_for_timeout(200)
-    empties = [E.evaluate(f"() => {{ ApexAnalytics.show('{tb}'); return document.getElementById('anBody').textContent; }}") for tb in ["study", "tests", "fitness", "habits", "finance", "tasks"]]
+    empties = [E.evaluate(f"() => {{ ApexAnalytics.show('{tb}'); return document.getElementById('anBody').textContent; }}") for tb in ["study", "tests", "fitness", "habits", "finance"]]
     check("With no records each tab says what to do, with no numbers invented", all(("No " in x or "yet" in x) and "%" not in x for x in empties), " / ".join(x[:40] for x in empties))
     E.context.close()
 

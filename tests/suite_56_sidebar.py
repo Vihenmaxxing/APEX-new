@@ -38,8 +38,8 @@ with sync_playwright() as p:
     check("hover names removed when open", pg.evaluate("document.querySelector('#apexNav [data-nav=study]').hasAttribute('title')")==False)
     # Ctrl+B while typing in a box does nothing
     pg.click("#apexNav [data-nav=home]"); pg.wait_for_timeout(300)
-    pg.click("#apexNav [data-nav=tasks]"); pg.wait_for_timeout(300)
-    pg.focus("#taskInput"); pg.keyboard.press("Control+b"); pg.wait_for_timeout(400)
+    pg.click("#apexNav [data-nav=habits]"); pg.wait_for_timeout(300)      # 5.8: Tasks removed; any page with a text box
+    pg.focus("#habitName"); pg.keyboard.press("Control+b"); pg.wait_for_timeout(400)
     check("Ctrl+B ignored while typing", abs(nav()-236)<1)
     pg.keyboard.press("Escape")
     # phone width
