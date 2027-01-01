@@ -59,89 +59,10 @@ function formatStudyTime(minutes) {
     return `${h}h ${m}m`;
 }
 
-/* 1. TASK MANAGER */
-let tasks = readStorage(STORAGE_KEYS.tasks, []);
-if (!Array.isArray(tasks)) tasks = [];
-tasks = tasks.filter(t => t && typeof t.text === "string");
-/* XP migration: every task needs a stable identifier so XP can be awarded exactly once.
-   Existing tasks keep their text and completed state; they only gain an id and a day
-   stamp. The day stamp is set to today so older tasks are never counted as missed. */
-(function migrateTaskIds(){
-    let changed = false;
-    const today = localDateKey();
-    tasks.forEach(t => {
-        if (!t.id) { t.id = "task-" + Date.now() + "-" + Math.random().toString(16).slice(2); changed = true; }
-        if (!t.day) { t.day = today; changed = true; }
-    });
-    if (changed) writeStorage(STORAGE_KEYS.tasks, tasks);
-})();
-const taskInput = document.getElementById("taskInput");
-const taskList = document.getElementById("taskList");
-function saveTasks() { writeStorage(STORAGE_KEYS.tasks, tasks); }
-function updateTaskProgress() {
-    const total = tasks.length, completed = tasks.filter(t => t.completed).length;
-    const pct = total ? Math.round(completed / total * 100) : 0;
-    document.getElementById("progressNumber").textContent = pct + "%";
-    document.getElementById("taskProgress").style.width = pct + "%";
-    document.getElementById("progressText").textContent = `${completed} of ${total} tasks completed`;
-}
-function renderTasks() {
-    taskList.replaceChildren();
-    tasks.forEach((task, index) => {
-        const li = el("li", task.completed ? "completed" : "");
-        const box = document.createElement("input"); box.type = "checkbox"; box.checked = !!task.completed; box.setAttribute("aria-label", "Complete task");
-        box.addEventListener("change", () => { setTaskCompleted(index, box.checked); });
-        const label = el("span", "task-label", task.text);
-        label.addEventListener("click", () => { setTaskCompleted(index, !tasks[index].completed); });
-        const edit = el("button", "task-edit", "Edit"); edit.type = "button";
-        edit.addEventListener("click", async () => {
-            const v = await ApexDialog.form({ title: "Edit task", record: { label: task.text, lines: [task.completed ? "Completed" : "Not completed yet"] },
-                                              fields: [{ name: "text", label: "Task", value: task.text, required: true, maxlength: 300 }] });
-            if (!v) return;
-            const i = tasks.findIndex(t => t.id === task.id); if (i < 0) return;
-            tasks[i].text = v.text; tasks[i].updatedAt = new Date().toISOString(); saveTasks(); renderTasks();
-            ApexDialog.notify("Task updated.", "ok");
-        });
-        const del = el("button", "record-delete", "×"); del.type = "button"; del.setAttribute("aria-label", "Delete task");
-        del.addEventListener("click", async () => {
-            const ok = await ApexDialog.confirm({ title: "Delete this task?", danger: true, confirmLabel: "Delete task",
-                                                  record: { label: task.text, lines: [task.completed ? "Completed" : "Not completed yet"] } });
-            if (!ok) return;
-            const i = tasks.findIndex(t => t.id === task.id); if (i < 0) return;
-            tasks.splice(i, 1); saveTasks(); renderTasks();
-            ApexDialog.notify("Task deleted.", "ok");
-        });
-        const acts = el("div", "task-row-actions"); acts.append(edit, del);
-        li.append(box, label, acts); taskList.appendChild(li);
-    });
-    updateTaskProgress();
-}
-/* Single place where a task changes state, so XP is awarded from exactly one path.
-   Re-ticking a task that was already counted awards nothing — the XP engine keys
-   the award on the task id, so toggling cannot generate XP more than once. */
-function setTaskCompleted(index, completed) {
-    const task = tasks[index]; if (!task) return;
-    const wasCompleted = !!task.completed;
-    task.completed = !!completed;
-    /* 5.7: the day a task was ticked off, so it can count towards that day's
-       targets and rewards. Unticking removes it. */
-    if (task.completed && !wasCompleted) task.doneDay = localDateKey();
-    else if (!task.completed) delete task.doneDay;
-    saveTasks(); renderTasks();
-    if (task.completed && !wasCompleted && window.APEXXP) {
-        window.APEXXP.task(task);
-        window.APEXXP.checkMilestones();
-    }
-}
-function addTask() {
-    const text = taskInput.value.trim(); if (!text) return;
-    tasks.push({ id: "task-" + Date.now() + "-" + Math.random().toString(16).slice(2),
-                 text, completed: false, day: localDateKey() });
-    saveTasks(); taskInput.value = ""; renderTasks();
-}
-document.getElementById("addTaskButton").addEventListener("click", addTask);
-taskInput.addEventListener("keydown", e => { if (e.key === "Enter") addTask(); });
-renderTasks();
+/* 1. TASK MANAGER — REMOVED IN 5.8
+   Task Control is gone from the app. Saved tasks (apexTasks) are kept as they
+   were: they stay in backups and in the cloud, nothing shows or penalises
+   them, and the XP already earned from them is kept (xp.js reads them). */
 
 /* 2. FOCUS TIMER — REMOVED IN 5.2
    Only the old completed-sessions counter is read, so the XP engine's history
@@ -574,7 +495,7 @@ renderHabits();
 const FIT_KEY="apexFitnessRecords";let fit=readStorage(FIT_KEY,[]);if(!Array.isArray(fit))fit=[];fit=fit.filter(r=>r&&r.date);
 let fitTab="overview",fitFilter="all";
 const saveFit=()=>writeStorage(FIT_KEY,fit),num=v=>Number(v)||0,fitId=()=>"fitness-"+Date.now()+"-"+Math.random().toString(16).slice(2);
-const FIT_TABS=[["overview","Overview"],["strength","Strength"],["endurance","Endurance"],["football","Football"],["other","Other sports"],["advanced","Advanced ◆"]];
+const FIT_TABS=[["overview","Overview"],["strength","Strength"],["endurance","Endurance"],["football","Football"],["other","Other sports"],["advanced","Advanced"]];
 const EXERCISES=["Pull-ups","Chin-ups","Push-ups","Dips","Bodyweight Squats","Sit-ups","Pike Push-ups","Inverted Rows"];
 const POSITIONS=["Goalkeeper","Centre Back","Full Back","Defensive Mid","Central Mid","Attacking Mid","Winger","Striker"];
 const SPORTS=["Badminton","Basketball","Cricket","Swimming","Table Tennis","Tennis","Volleyball","Other"];

@@ -1,5 +1,11 @@
 /* ==========================================
-   APEX 5.6 / 5.7 — APEX REWARDS: credits, challenges, the Apex Store
+   APEX 5.6 / 5.7 / 5.8 — APEX REWARDS: credits, challenges, the Apex Store
+
+   5.8: challenges have a duration (short-term today, medium-term this week,
+   long-term this month and lifetime milestones) and five tiers, with
+   filters. The Store has more kinds of cosmetics (accent colours, clock
+   faces, heading fonts, badges, frames); cosmetics58.js equips them, and
+   your choices now sync. Amounts show the Apex Credits token.
 
    The server owns every number here (supabase/apex-progression.sql). This
    file only displays what the server sends, asks it to claim a challenge or
@@ -7,8 +13,8 @@
 
    Device-only storage (never synced, never in backups):
      apexProgressionCache  the last answer from the server, for offline display
-     apexUiStyle           the UI style in use on this device
-     apexAppIcon           the app icon in use on this device
+   (5.8: the UI style and app icon in use moved to apexCosmetics, see
+   cosmetics58.js.)
    Editing the cache changes nothing on the server; at most it changes what
    this one device shows until the next refresh replaces it.
 
@@ -33,7 +39,7 @@
        message and a Retry button, instead of an empty screen.
    ========================================== */
 (() => {
-  const CACHE = "apexProgressionCache", STYLE_KEY = "apexUiStyle", ICON_KEY = "apexAppIcon";
+  const CACHE = "apexProgressionCache";
   const $ = id => document.getElementById(id);
   const h = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
   const b = (text, cls, fn) => { const n = h("button", cls || "", text); n.type = "button"; n.addEventListener("click", fn); return n; };
@@ -60,55 +66,30 @@
     if (!d || typeof d !== "object") throw new Error("The server sent an empty answer.");
     const list = x => (Array.isArray(x) ? x.filter(c => c && typeof c === "object" && c.id) : []);
     return { ...d, balance: Math.max(0, Number(d.balance) || 0), level: Math.max(1, Number(d.level) || 1),
-             daily: list(d.daily), weekly: list(d.weekly), milestones: list(d.milestones),
+             daily: list(d.daily), weekly: list(d.weekly), monthly: list(d.monthly), milestones: list(d.milestones),
              owned: Array.isArray(d.owned) ? d.owned : [], ledger: Array.isArray(d.ledger) ? d.ledger : [] };
   }
   const owns = id => { const d = data(); return !!(d && (d.owned || []).some(o => o.id === id)); };
 
-  /* ---------- applying cosmetics ---------- */
-  const STYLES = { rounded: "style-rounded", compact: "style-compact", glass: "style-glass" };
-  const ICONS = { ember: "icon-ember", glacier: "icon-glacier", mono: "icon-mono", gold: "icon-gold" };
-  function applyStyle(id) {
-    const root = document.documentElement;
-    if (id && STYLES[id]) root.setAttribute("data-style", id); else root.removeAttribute("data-style");
-  }
-  function iconUrl(id, size) { return id && ICONS[id] ? `icons/rewards/${id}-${size}.png` : `icons/apex-${size === 64 ? 192 : size}.png`; }
-  async function applyIcon(id) {
-    let link = document.querySelector("link[rel~='icon']");
-    if (!link) { link = document.createElement("link"); link.rel = "icon"; document.head.appendChild(link); }
-    link.href = iconUrl(id, 64);
-    /* Windows app: the window and taskbar icon. */
-    try {
-      const T = window.__TAURI__;
-      if (T && T.window && T.window.getCurrentWindow) {
-        const bytes = new Uint8Array(await (await fetch(iconUrl(id, 192))).arrayBuffer());
-        await T.window.getCurrentWindow().setIcon(bytes);
-      }
-    } catch (e) { console.warn("APEX: could not change the window icon", e); }
-  }
-  const pref = k => { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } };
-  const setPref = (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) {} };
-  function applySaved() {
-    if (preview) return;               // a preview stays until it ends; endPreview() re-applies
-    const s = pref(STYLE_KEY), i = pref(ICON_KEY);
-    applyStyle(s && owns(STYLES[s]) ? s : "");
-    applyIcon(i && owns(ICONS[i]) ? i : "");
-    /* A reward theme that is no longer owned on this account falls back. */
-    if (typeof apexGetTheme === "function") apexApplyTheme(apexGetTheme());
-  }
+  /* ---------- applying cosmetics (5.8: cosmetics58.js does the work) ---------- */
+  const C = () => window.ApexCosmetics;
+  function applySaved() { if (C() && !C().previewing()) C().apply(); }
+  const slotOf = item => (C() ? C().slotOfItem(item.id) : null);
+  const COSMETIC_KINDS = new Set(["theme", "style", "icon", "accent", "clock", "font", "badge", "frame"]);
 
   /* ---------- previews: temporary, never saved ---------- */
   let preview = null;
   function startPreview(item) {
     endPreview();
-    const id = item.id.replace(/^(theme|style|icon)-/, "");
+    const so = slotOf(item); if (!so) return;
     preview = { item };
-    if (item.kind === "theme") apexApplyTheme(id);
-    if (item.kind === "style") applyStyle(id);
-    if (item.kind === "icon") applyIcon(id);
+    C().startPreview(so.slot, so.id);
     const bar = h("div", "rw-preview"); bar.id = "rwPreview"; bar.setAttribute("role", "status");
     bar.appendChild(h("span", "", `Previewing ${item.name}. Nothing is saved.`));
-    if (item.purchasable && !owns(item.id)) bar.appendChild(b(`Buy · ${item.price} ◆`, "", () => buy(item)));
+    /* Things that only show in one place are shown in the bar itself. */
+    if (item.kind === "badge" || item.kind === "frame") bar.appendChild(C().playerMark(playerName()));
+    if (item.kind === "clock" && window.ApexHome && ApexHome.clockSample) bar.appendChild(ApexHome.clockSample(so.slot === "clockAnalogue" ? "analogue" : "digital", so.id, true));
+    if (item.purchasable && !owns(item.id)) { const bb = b("", "", () => buy(item)); ApexToken.label(bb, "Buy · ", item.price); bar.appendChild(bb); }
     bar.appendChild(b("End preview", "secondary", endPreview));
     document.body.appendChild(bar);
     preview.timer = setTimeout(endPreview, 90 * 1000);
@@ -117,8 +98,10 @@
     if (!preview) return;
     clearTimeout(preview.timer); preview = null;
     const bar = $("rwPreview"); if (bar) bar.remove();
+    if (C()) C().endPreview();
     applySaved();
   }
+  const playerName = () => { try { const p = cloud() && cloud().profile && cloud().profile(); return (p && (p.username || p.display_name)) || "APEX"; } catch (e) { return "APEX"; } };
 
   /* ---------- talking to the server ---------- */
   const rpc = (name, args) => cloud()._internal.rpc(name, args || {});
@@ -162,7 +145,7 @@
         grantTried.add(me);
         try {
           const g = await rpc("claim_starting_grant", { p_tz: tz() });
-          if (g && g.ok && g.amount > 0) say(`Welcome to Apex Credits: ${g.amount} ◆ for your history (${g.from.study_hours} study hours, ${g.from.workouts} workouts, level ${g.from.level}).`, "ok");
+          if (g && g.ok && g.amount > 0) say(`Welcome to Apex Credits: ${ApexToken.text(g.amount)} for your history (${g.from.study_hours} study hours, ${g.from.workouts} workouts, level ${g.from.level}).`, "ok");
           d = clean(await rpc("my_progression", { p_tz: tz() }));
         } catch (e) { grantTried.delete(me); console.warn("APEX rewards: starting grant", e); }
       }
@@ -193,7 +176,7 @@
          sent first. */
       try { await cloud().syncNow("claim"); } catch (e) {}
       const r = await rpc("claim_challenge", { p_id: ch.id, p_tz: tz() });
-      if (r.ok) say(`+${r.reward} ◆ for “${ch.title}”.` + (r.unlocked ? ` Unlocked: ${nameOf(r.unlocked)}.` : ""), "ok");
+      if (r.ok) say(`+${ApexToken.text(r.reward)} for “${ch.title}”.` + (r.unlocked ? ` Unlocked: ${nameOf(r.unlocked)}.` : ""), "ok");
       else say({ not_done: "Not finished yet. Sync your latest records and try again.", already_claimed: "Already claimed.", not_active: "That challenge has rotated out." }[r.reason] || "Could not claim.", "bad");
     } catch (e) { say("Could not claim: " + (e.message || e) + " Nothing was changed; try again.", "bad"); }
     finally { claiming.delete(ch.id); }
@@ -202,15 +185,16 @@
   let buying = false;
   async function buy(item) {
     const d = data(); if (!d) return;
-    if (d.balance < item.price) { say(`You need ${item.price - d.balance} more ◆ for ${item.name}.`, "bad"); return; }
-    const ok = await ApexDialog.confirm({ title: `Buy ${item.name}?`, record: { label: item.name, lines: [item.description, `${item.price} ◆ · you will have ${d.balance - item.price} ◆ left`] },
-                                          confirmLabel: `Buy for ${item.price} ◆` });
+    if (owns(item.id)) { say("You already own this.", "bad"); return; }
+    if (d.balance < item.price) { say(`You need ${ApexToken.text(item.price - d.balance)} more for ${item.name}.`, "bad"); return; }
+    const ok = await ApexDialog.confirm({ title: `Buy ${item.name}?`, record: { label: item.name, lines: [item.description, `Price: ${ApexToken.text(item.price)} · you will have ${ApexToken.text(d.balance - item.price)} left`] },
+                                          confirmLabel: `Buy for ${ApexToken.text(item.price)}` });
     if (!ok) return;
     if (buying) return;
     buying = true;
     try {
       const r = await rpc("purchase_item", { p_item: item.id });
-      if (r.ok) say(`${item.name} is yours.` + (item.kind !== "analytics" ? " Press “Use” to switch to it." : " Find it under Fitness → Advanced."), "ok");
+      if (r.ok) say(`${item.name} is yours.` + (item.kind === "analytics" ? " Find it under Fitness → Advanced." : item.kind === "badge" || item.kind === "frame" ? " Press “Equip” to show it." : " Press “Use” to switch to it."), "ok");
       else say({ insufficient: "Not enough credits.", owned: "You already own this.", not_for_sale: "This one can’t be bought; see how to unlock it." }[r.reason] || "Could not buy.", "bad");
     } catch (e) { say("Could not buy: " + (e.message || e) + " Your credits were not touched.", "bad"); }
     finally { buying = false; }
@@ -218,100 +202,121 @@
     await refresh({ force: true });
   }
   function use(item) {
-    const id = item.id.replace(/^(theme|style|icon)-/, "");
+    const so = slotOf(item); if (!so) return;
     endPreview();
-    if (item.kind === "theme") apexSetTheme(id);
-    if (item.kind === "style") { setPref(STYLE_KEY, id); applyStyle(id); }
-    if (item.kind === "icon") { setPref(ICON_KEY, id); applyIcon(id); }
+    if (!C().equip(so.slot, so.id)) { say(`${item.name} is not owned on this account yet.`, "bad"); return; }
     say(`Now using ${item.name}.`, "ok"); render();
   }
-  function stopUsing(kind) {
-    if (kind === "style") { setPref(STYLE_KEY, ""); applyStyle(""); }
-    if (kind === "icon") { setPref(ICON_KEY, ""); applyIcon(""); }
-    render();
+  function stopUsing(item) {
+    const so = slotOf(item); if (!so) return;
+    endPreview();
+    if (so.slot === "theme") C().equip("theme", "default"); else C().unequip(so.slot);
+    say(`Stopped using ${item.name}.`, "ok"); render();
   }
   const inUse = item => {
-    const id = item.id.replace(/^(theme|style|icon)-/, "");
-    if (item.kind === "theme") return typeof apexGetTheme === "function" && apexGetTheme() === id;
-    if (item.kind === "style") return pref(STYLE_KEY) === id;
-    if (item.kind === "icon") return pref(ICON_KEY) === id;
-    return false;
+    const so = slotOf(item); if (!so || !C()) return false;
+    const e = C().get();
+    if (so.slot === "theme") return typeof apexGetTheme === "function" && apexGetTheme() === so.id;
+    return e[so.slot] === so.id;
   };
   const nameOf = id => (catalogue.find(i => i.id === id) || {}).name || id;
 
   /* ---------- formatting ---------- */
   function fmt(metric, v) {
     v = Number(v) || 0;
-    if (metric === "study_minutes") { const hh = Math.floor(v / 60), mm = Math.round(v % 60); return hh ? `${hh}h${mm ? " " + mm + "m" : ""}` : `${mm}m`; }
+    if (metric === "study_minutes" || metric === "subject_best_minutes") { const hh = Math.floor(v / 60), mm = Math.round(v % 60); return hh ? `${hh}h${mm ? " " + mm + "m" : ""}` : `${mm}m`; }
     if (metric === "run_km") return `${Math.round(v * 10) / 10} km`;
     if (metric === "football_minutes") return `${Math.round(v)} min`;
-    if (/_days$/.test(metric)) return `${v} day${v === 1 ? "" : "s"}`;
-    if (metric === "study_subjects") return `${v} subject${v === 1 ? "" : "s"}`;
+    if (/_days$/.test(metric) || /_streak$/.test(metric)) return `${v} day${v === 1 ? "" : "s"}`;
+    if (metric === "study_subjects" || metric === "test_subjects") return `${v} subject${v === 1 ? "" : "s"}`;
+    if (metric === "player_level") return `level ${v}`;
     return String(Math.round(v));
   }
+  const TIERS = [["easy", "Easy"], ["moderate", "Moderate"], ["hard", "Hard"], ["extreme", "Extreme"], ["legendary", "Legendary"]];
+  const TIER_NAME = Object.fromEntries(TIERS);
+  const tierOf = ch => ({ medium: "moderate", elite: "extreme" }[ch.tier || ch.difficulty] || ch.tier || ch.difficulty || "easy");
+  const DURATIONS = [["short", "Short-term"], ["medium", "Medium-term"], ["long", "Long-term"]];
+  const durationOf = ch => ch.duration || (ch.cadence === "daily" ? "short" : ch.cadence === "weekly" ? "medium" : "long");
+  const AREAS = { study: "Study", tests: "Tests", fitness: "Fitness", habits: "Habits", planning: "Planning", progress: "Level", tasks: "Tasks" };
 
   /* ---------- page ---------- */
   let tab = "challenges";
+  const filters = { duration: "", tier: "", area: "", status: "" };
+  const storeFilter = { kind: "", owned: false };
   function challengeCard(ch) {
-    const done = ch.claimed, ready_ = ch.claimable;
-    const card = h("div", "rw-card" + (done ? " is-done" : ready_ ? " is-ready" : ""));
+    const done = ch.claimed, ready_ = ch.claimable, tier = tierOf(ch);
+    const card = h("div", "rw-card tier-" + tier + (done ? " is-done" : ready_ ? " is-ready" : ""));
     const top = h("div", "rw-card-top");
-    top.append(h("h4", "", ch.title), h("span", "rw-pill " + ch.difficulty, ch.difficulty));
-    card.append(top, h("span", "rw-domain", ch.domain || ""), h("p", "", ch.description));
+    top.append(h("h4", "", ch.title), h("span", "rw-pill tier " + tier, TIER_NAME[tier] || tier));
+    const sub = h("span", "rw-domain", `${AREAS[ch.domain] || ch.domain || ""} · ${{ daily: "today", weekly: "this week", monthly: "this month", milestone: "lifetime" }[ch.cadence] || ""}`);
+    card.append(top, sub, h("p", "", ch.description));
     const bar = h("div", "rw-progress"), fill = h("i");
     fill.style.width = Math.max(0, Math.min(100, (Number(ch.value) / (Number(ch.target) || 1)) * 100)) + "%";
-    bar.appendChild(fill); bar.setAttribute("role", "progressbar");
+    bar.appendChild(fill); bar.setAttribute("role", "progressbar"); bar.setAttribute("aria-label", ch.title);
     bar.setAttribute("aria-valuemin", "0"); bar.setAttribute("aria-valuemax", String(ch.target)); bar.setAttribute("aria-valuenow", String(Math.min(ch.value, ch.target)));
     card.appendChild(bar);
     const row = h("div", "rw-row");
-    row.append(h("span", "", `${fmt(ch.metric, Math.min(ch.value, ch.target))} / ${fmt(ch.metric, ch.target)}`), h("span", "rw-reward", `+${ch.reward} ◆`));
+    row.append(h("span", "", `${fmt(ch.metric, Math.min(ch.value, ch.target))} / ${fmt(ch.metric, ch.target)}`), ApexToken.amount(ch.reward, { sign: true, cls: "rw-reward" }));
     card.appendChild(row);
-    if (ch.unlocks) card.appendChild(h("p", "", `Also unlocks ${nameOf(ch.unlocks)}.`));
+    if (ch.unlocks) card.appendChild(h("p", "rw-unlock", `Also unlocks ${nameOf(ch.unlocks)}.`));
+    if (ch.unmeasured) card.appendChild(h("p", "rw-unlock", "This one could not be measured just now; it can be claimed once it is."));
     const acts = h("div", "rw-actions");
     if (done) acts.appendChild(h("span", "rw-status owned", "Claimed ✓"));
     else if (ready_) { const c = b(claiming.has(ch.id) ? "Claiming…" : "Claim reward", "", () => claim(ch, c)); c.disabled = !online() || claiming.has(ch.id); acts.appendChild(c); }
     card.appendChild(acts);
     return card;
   }
-  function section(title, list, note) {
+  function section(title, list, note, empty) {
     const s = h("section", "rw-section");
     s.appendChild(h("h3", "", title));
     if (note) s.appendChild(h("p", "muted-small", note));
+    if (!list.length) { s.appendChild(h("p", "empty-state rw-empty", empty || "Nothing here matches the filters.")); return s; }
     const g = h("div", "rw-grid"); list.forEach(x => g.appendChild(x)); s.appendChild(g);
     return s;
   }
-  function itemCard(item) {
-    const d = data(), owned = owns(item.id);
-    const card = h("div", "rw-card" + (owned ? " is-done" : ""));
-    const top = h("div", "rw-card-top");
-    top.appendChild(h("h4", "", item.name));
+  /* A small picture of what an item does. */
+  function itemVisual(item) {
+    const so = slotOf(item), id = so ? so.id : "";
     if (item.kind === "theme") {
       const themes = typeof APEX_THEMES !== "undefined" ? APEX_THEMES : [];      // a top-level const, not on window
       const t = themes.find(x => x.item === item.id);
-      if (t) { const sw = h("div", "rw-swatch"); t.dots.forEach(c => { const i = h("i"); i.style.background = c; sw.appendChild(i); }); top.appendChild(sw); }
+      if (t) { const sw = h("div", "rw-swatch"); t.dots.forEach(c => { const i = h("i"); i.style.background = c; sw.appendChild(i); }); return sw; }
     }
-    if (item.kind === "icon") { const img = h("img", "rw-icon"); img.src = iconUrl(item.id.replace("icon-", ""), 64); img.alt = ""; top.appendChild(img); }
+    if (item.kind === "accent" && C()) { const sw = h("div", "rw-swatch"); const i = h("i"); i.style.background = C().SWATCH[id] || "#888"; sw.appendChild(i); return sw; }
+    if (item.kind === "icon" && C()) { const img = h("img", "rw-icon"); img.src = C().iconUrl(id, 64); img.alt = ""; return img; }
+    if (item.kind === "badge" && C()) { const w = h("span", "rw-badge-sample"); w.appendChild(C().badgeSvg(id)); return w; }
+    if (item.kind === "frame" && C()) { const w = h("span", "apex-mark-ring rw-frame-sample frame-" + id); w.appendChild(h("span", "apex-mark-face", "A")); return w; }
+    if (item.kind === "font") { const w = h("span", "rw-font-sample font-" + id, "Aa"); return w; }
+    if (item.kind === "clock" && window.ApexHome && ApexHome.clockSample) return ApexHome.clockSample(so && so.slot === "clockAnalogue" ? "analogue" : "digital", id, false);
+    return null;
+  }
+  function itemCard(item) {
+    const d = data(), owned = owns(item.id);
+    const card = h("div", "rw-card rw-item kind-" + item.kind + (owned ? " is-done" : ""));
+    const top = h("div", "rw-card-top");
+    top.appendChild(h("h4", "", item.name));
+    const vis = itemVisual(item); if (vis) top.appendChild(vis);
     card.append(top, h("p", "", item.description));
     const status = h("p", "rw-status");
     if (owned) { status.textContent = inUse(item) ? "Owned · in use" : "Owned"; status.classList.add("owned"); }
-    else if (item.purchasable) status.textContent = `${item.price} ◆` + (d && d.balance < item.price ? ` · ${item.price - d.balance} more needed` : "");
+    else if (item.purchasable) { status.appendChild(ApexToken.amount(item.price)); if (d && d.balance < item.price) status.appendChild(document.createTextNode(` · ${ApexToken.fmt(item.price - d.balance)} more needed`)); }
     else if (item.unlock_level) status.textContent = `Unlocks at level ${item.unlock_level}` + (d ? ` · you are level ${d.level}` : "");
     else if (item.unlock_milestone) status.textContent = `Earned with the “${(d && (d.milestones || []).find(m => m.id === item.unlock_milestone) || {}).title || "milestone"}” milestone`;
     card.appendChild(status);
     if (item.purchasable && item.unlock_milestone && !owned) card.appendChild(h("p", "", "Or earn it free with a milestone — see Challenges."));
     const acts = h("div", "rw-actions");
-    if (item.kind !== "analytics") {
+    if (COSMETIC_KINDS.has(item.kind)) {
       if (owned) {
-        if (inUse(item)) { if (item.kind !== "theme") acts.appendChild(b("Stop using", "secondary", () => stopUsing(item.kind))); }
-        else acts.appendChild(b("Use", "", () => use(item)));
+        if (inUse(item)) acts.appendChild(b(item.kind === "theme" ? "Use default theme" : "Unequip", "secondary", () => stopUsing(item)));
+        else acts.appendChild(b(item.kind === "badge" || item.kind === "frame" ? "Equip" : "Use", "", () => use(item)));
       } else acts.appendChild(b("Preview", "secondary", () => startPreview(item)));
     } else acts.appendChild(b(owned ? "Open" : "See what’s inside", owned ? "" : "secondary", () => {
       if (item.id === "analytics-study") { apexOpenPage("study"); setTimeout(() => { const x = $("studyInsights"); if (x) x.scrollIntoView({ behavior: "smooth", block: "start" }); }, 80); }
       else { apexOpenPage("fitness"); try { fitTab = "advanced"; renderFitness(); } catch (e) {} }
     }));
     if (!owned && item.purchasable) {
-      const buyBtn = b(`Buy · ${item.price} ◆`, "", () => buy(item));
-      buyBtn.disabled = !ready() || !online() || !d || d.balance < item.price;
+      const buyBtn = b("", "", () => buy(item)); ApexToken.label(buyBtn, "Buy · ", item.price);
+      buyBtn.disabled = !ready() || !online() || !d || d.balance < item.price || buying;
       acts.appendChild(buyBtn);
     }
     card.appendChild(acts);
@@ -330,6 +335,28 @@
     for (let i = 0; i < 3; i++) g.appendChild(h("i"));
     return g;
   }
+  function select(label, value, options, onChange) {
+    const w = h("label", "rw-filter"); w.appendChild(h("span", "", label));
+    const s = h("select"); s.setAttribute("aria-label", label);
+    options.forEach(([v, l]) => { const o = h("option", "", l); o.value = v; s.appendChild(o); });
+    s.value = value; s.addEventListener("change", () => onChange(s.value));
+    w.appendChild(s); return w;
+  }
+  function earnCard() {
+    const box = h("details", "card rw-earn");
+    box.appendChild(h("summary", "", "How Apex Credits are earned"));
+    const ul = h("ul");
+    [
+      "Challenges: short-term ones change every day, medium-term ones every week (Monday), monthly ones on the 1st, and milestones are for life.",
+      "Each challenge pays once per day, week, month or lifetime. Easy ones pay a few credits; legendary ones pay up to 500.",
+      "Progress is measured by the server from your synced records, so log your study, tests, workouts and habits as usual and press Claim reward.",
+      "Completing a monthly target or a long-term goal counts for planning challenges when it was set on an earlier day.",
+      "Some milestones also unlock Store items for free, and new players get a one-time starting grant based on their history.",
+      "Credits are spent only when you buy something, and never go below zero. Every change is listed under History."
+    ].forEach(t => ul.appendChild(h("li", "", t)));
+    box.appendChild(ul);
+    return box;
+  }
   /* The page is never left blank: if drawing fails, it says so. */
   function render() {
     try { renderPage(); }
@@ -345,12 +372,14 @@
     root.replaceChildren();
     const bar = h("div", "rw-bar");
     const bal = h("div", "rw-balance");
-    bal.append(h("strong", "", d ? String(d.balance) + " ◆" : "— ◆"), h("span", "", "Apex Credits"));
+    if (C()) bal.appendChild(C().playerMark(playerName()));
+    const big = h("strong", "rw-balance-num"); big.appendChild(ApexToken.svg("tk-big")); big.appendChild(document.createTextNode(d ? ApexToken.fmt(d.balance) : "—"));
+    bal.append(big, h("span", "", "Apex Credits"));
     if (d) bal.appendChild(h("span", "rw-level", `Level ${d.level}`));
     const tabs = h("div", "rw-tabs"); tabs.setAttribute("role", "tablist");
     [["challenges", "Challenges"], ["store", "Apex Store"], ["history", "History"]].forEach(([v, l]) => {
       const t = b(l, "secondary" + (tab === v ? " on" : ""), () => { tab = v; render(); });
-      t.setAttribute("role", "tab"); t.setAttribute("aria-selected", String(tab === v)); tabs.appendChild(t);
+      t.setAttribute("role", "tab"); t.setAttribute("aria-selected", String(tab === v)); t.dataset.tab = v; tabs.appendChild(t);
     });
     bar.append(bal, tabs); root.appendChild(bar);
 
@@ -375,19 +404,40 @@
         else if (!ready() || load.state !== "error") root.appendChild(h("p", "empty-state", tab === "challenges"
           ? (cloud() && cloud().enabled && cloud().status().signedIn ? "Your challenges appear here once this device is linked and online." : "Your challenges appear here once you are signed in.")
           : "Your history appears here once you are signed in."));
+        if (tab === "challenges") root.appendChild(earnCard());
         return;
       }
     }
     if (tab === "challenges") {
-      if (!d.daily.length && !d.weekly.length && !d.milestones.length) {
+      const monthly = Array.isArray(d.monthly) ? d.monthly : [];
+      const all = d.daily.concat(d.weekly, monthly, d.milestones);
+      if (!all.length) {
         root.appendChild(stateBox("empty", "No challenges are set up on the server",
-          "The challenge list comes from supabase/apex-progression.sql. Run it in the Supabase SQL Editor (docs/CLOUD-SETUP.md), then press Retry."));
+          "The challenge list comes from supabase/apex-5.8.sql. Run it in the Supabase SQL Editor (docs/CLOUD-SETUP.md), then press Retry."));
         return;
       }
-      root.appendChild(section("Today", d.daily.map(challengeCard), "New challenges every day, one for each area."));
-      root.appendChild(section("This week", d.weekly.map(challengeCard), `Resets on Monday. Fitness challenges reward consistency and rest, never extra volume.`));
-      const ms = d.milestones.slice().sort((a, z) => (z.claimable - a.claimable) || (a.claimed - z.claimed));
-      root.appendChild(section("Milestones", ms.map(challengeCard), "Lifetime goals. Some also unlock Store items for free."));
+      const ready_n = all.filter(c => c.claimable).length;
+      const fbar = h("div", "rw-filters");
+      fbar.append(
+        select("Duration", filters.duration, [["", "All durations"]].concat(DURATIONS), v => { filters.duration = v; render(); }),
+        select("Tier", filters.tier, [["", "All tiers"]].concat(TIERS), v => { filters.tier = v; render(); }),
+        select("Area", filters.area, [["", "All areas"]].concat([...new Set(all.map(c => c.domain))].map(a => [a, AREAS[a] || a])), v => { filters.area = v; render(); }),
+        select("Status", filters.status, [["", "Any status"], ["ready", `Ready to claim (${ready_n})`], ["open", "In progress"], ["claimed", "Claimed"]], v => { filters.status = v; render(); }));
+      root.appendChild(fbar);
+      const keep = c => (!filters.duration || durationOf(c) === filters.duration) && (!filters.tier || tierOf(c) === filters.tier) &&
+        (!filters.area || c.domain === filters.area) &&
+        (!filters.status || (filters.status === "ready" ? c.claimable : filters.status === "claimed" ? c.claimed : !c.claimed && !c.claimable));
+      const order = (a, z) => (z.claimable - a.claimable) || (a.claimed - z.claimed) || (TIERS.findIndex(t => t[0] === tierOf(a)) - TIERS.findIndex(t => t[0] === tierOf(z)));
+      const show = (dur, title, list, note2) => { if (!filters.duration || filters.duration === dur) root.appendChild(section(title, list.filter(keep).sort(order).map(challengeCard), note2)); };
+      show("short", "Short-term · today", d.daily, "A fresh set every day: one challenge per area and tier.");
+      show("medium", "Medium-term · this week", d.weekly, "Resets on Monday. Fitness challenges reward consistency and rest, never extra volume.");
+      if (!filters.duration || filters.duration === "long") {
+        const ends = d.month_ends ? ` Ends ${new Date(d.month_ends + "T12:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" })}.` : "";
+        root.appendChild(section("Long-term · this month", monthly.filter(keep).sort(order).map(challengeCard), "Every monthly challenge is open all month and resets on the 1st." + ends,
+          monthly.length ? null : "Monthly challenges appear once the 5.8 database update has been run."));
+        root.appendChild(section("Long-term · milestones", d.milestones.filter(keep).sort(order).map(challengeCard), "Lifetime goals, claimed once. Some also unlock Store items for free."));
+      }
+      root.appendChild(earnCard());
     } else if (tab === "store") {
       if (!catalogue.length) {
         if (load.catalogueError && online()) root.appendChild(stateBox("error", "The Store could not be loaded", "Nothing was changed. The server said:", load.catalogueError));
@@ -395,20 +445,36 @@
         else { root.appendChild(skeleton()); if (!catalogueLoading) loadCatalogue().then(render); }
         return;
       }
-      [["theme", "Colour themes", "Preview any theme before you buy it; previews are never saved."],
-       ["style", "UI styles", "Change the shape and feel of APEX."],
-       ["icon", "App icons", "Changes the icon in the window and browser tab. On Android the home-screen icon comes in a later update; iOS and the web app cannot change their installed icon."],
-       ["analytics", "Advanced analytics", "Deeper insight built from your own records. Basic analytics always stay free."]]
-        .forEach(([kind, title, noteText]) => root.appendChild(section(title, catalogue.filter(i => i.kind === kind).map(itemCard), noteText)));
+      const KINDS = [["theme", "Colour themes", "Preview any theme before you buy it; previews are never saved."],
+        ["accent", "Accent colours", "Changes only the highlight colour (buttons, bars, rings), on top of any theme."],
+        ["clock", "Clock faces", "New faces for the Home clock. Digital faces show when the clock is digital, dial faces when it is analogue (Settings → Appearance)."],
+        ["style", "UI styles", "Change the shape and feel of APEX."],
+        ["font", "Heading fonts", "Page titles and card headings in a different typeface. Uses fonts already on your device, so it works offline."],
+        ["icon", "App icons", "Changes the icon in the window, taskbar and browser tab. Android, iOS and installed web apps keep their home-screen icon."],
+        ["badge", "Badges", "Shown on your player mark beside your level, on Home and here."],
+        ["frame", "Frames", "A ring around your player mark."],
+        ["analytics", "Advanced analytics", "Deeper insight built from your own records. Basic analytics always stay free."]];
+      const fbar = h("div", "rw-filters");
+      fbar.appendChild(select("Category", storeFilter.kind, [["", "All categories"]].concat(KINDS.filter(k => catalogue.some(i => i.kind === k[0])).map(k => [k[0], k[1]])), v => { storeFilter.kind = v; render(); }));
+      const own = h("label", "rw-check"); const box = h("input"); box.type = "checkbox"; box.checked = storeFilter.owned;
+      box.addEventListener("change", () => { storeFilter.owned = box.checked; render(); }); own.append(box, document.createTextNode(" Owned only"));
+      fbar.appendChild(own);
+      root.appendChild(fbar);
+      KINDS.forEach(([kind, title, noteText]) => {
+        if (storeFilter.kind && storeFilter.kind !== kind) return;
+        const items = catalogue.filter(i => i.kind === kind && (!storeFilter.owned || owns(i.id)));
+        if (!catalogue.some(i => i.kind === kind)) return;
+        root.appendChild(section(title, items.map(itemCard), noteText, storeFilter.owned ? "You don’t own any of these yet." : null));
+      });
     } else {
       const list = h("div", "card rw-history");
       if (!d.ledger.length) list.appendChild(h("p", "empty-state", "No credits yet. Claim a challenge to earn your first."));
       d.ledger.forEach(x => {
         const row = h("div");
-        const left = h("span"); left.append(h("span", "", x.note || x.ref), h("br"), h("small", "", new Date(x.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + " · " + x.kind));
-        const right = h("span", x.amount > 0 ? "plus" : "minus", `${x.amount > 0 ? "+" : ""}${x.amount} ◆`);
-        const after = h("small", "", ` → ${x.balance}`);
-        right.appendChild(after);
+        const left = h("span"); left.append(h("span", "", x.note || x.ref), h("br"), h("small", "", new Date(x.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + " · " + ({ challenge: "challenge", milestone: "milestone", purchase: "purchase", grant: "starting grant" }[x.kind] || x.kind)));
+        const right = h("span", x.amount > 0 ? "plus" : "minus");
+        right.appendChild(ApexToken.amount(x.amount, { sign: true }));
+        right.appendChild(h("small", "", ` → ${ApexToken.fmt(x.balance)}`));
         row.append(left, right); list.appendChild(row);
       });
       root.appendChild(list);
@@ -417,35 +483,36 @@
   function renderHeader() {
     const btn = $("headerCredits"); if (!btn) return;
     const d = data();
-    btn.textContent = d ? `◆ ${d.balance}` : "◆ Rewards";
+    btn.replaceChildren(ApexToken.svg(), document.createTextNode(d ? " " + ApexToken.fmt(d.balance) : " Rewards"));
     btn.title = d ? `${d.balance} Apex Credits — open the Apex Store` : "Apex Rewards and the Apex Store";
+    btn.setAttribute("aria-label", d ? `${d.balance} Apex Credits. Open Rewards and the Apex Store` : "Apex Rewards and the Apex Store");
   }
 
-  /* ---------- Settings: UI style and app icon pickers ---------- */
+  /* ---------- Settings: everything you own, in one place ---------- */
   function renderSettingsCard(root) {
-    root = root || $("settingsRoot"); if (!root) return;
+    root = root || $("settingsRoot"); if (!root || !C()) return;
     const old = $("settingsRewards");
     const card = h("section", "card settings-section"); card.id = "settingsRewards";
-    card.appendChild(h("h3", "", "Style & icon"));
-    card.appendChild(h("p", "muted-small", "Rewards you own from the Apex Store. Locked ones can be previewed in the Store."));
-    [["style", "UI style", STYLES, STYLE_KEY], ["icon", "App icon", ICONS, ICON_KEY]].forEach(([kind, label, map, key]) => {
+    card.appendChild(h("h3", "", "Your cosmetics"));
+    card.appendChild(h("p", "muted-small", "Rewards you own from the Apex Store. Your choices sync to your account. Locked ones can be previewed in the Store."));
+    const e = C().get();
+    [["style", "UI style", "Standard"], ["accent", "Accent colour", "Theme colour"], ["font", "Heading font", "Standard"], ["icon", "App icon", "Standard"],
+     ["badge", "Badge", "None"], ["frame", "Frame", "None"]].forEach(([slot, label, noneName]) => {
       card.appendChild(h("p", "rw-status", label));
-      const row = h("div", "theme-options");
-      const cur = pref(key);
-      const opt = (id, name, itemId) => {
-        const locked = itemId && !owns(itemId);
+      const row = h("div", "theme-options"); row.setAttribute("role", "radiogroup"); row.setAttribute("aria-label", label);
+      const opt = (id, name) => {
+        const locked = id && !C().owns(slot, id);
         const o = h("button", "theme-option" + (locked ? " is-locked" : "")); o.type = "button";
-        o.setAttribute("role", "radio"); o.setAttribute("aria-checked", String(cur === id));
+        o.setAttribute("role", "radio"); o.setAttribute("aria-checked", String((e[slot] || "") === id)); o.dataset.slot = slot; o.dataset.value = id;
         o.append(name); if (locked) o.appendChild(h("span", "theme-lock", "🔒"));
         o.addEventListener("click", () => {
-          if (locked) { apexOpenPage("rewards"); tab = "store"; render(); return; }
-          setPref(key, id); kind === "style" ? applyStyle(id) : applyIcon(id); renderSettingsCard();
+          if (locked) { apexOpenPage("rewards"); tab = "store"; storeFilter.kind = C().SLOTS[slot].kind; render(); return; }
+          C().equip(slot, id); renderSettingsCard();
         });
         row.appendChild(o);
       };
-      opt("", "Standard", null);
-      const NAMES = { rounded: "Soft corners", compact: "Compact", glass: "Frosted glass", ember: "Ember", glacier: "Glacier", mono: "Mono", gold: "Gold" };
-      Object.entries(map).forEach(([id, itemId]) => opt(id, (catalogue.find(i => i.id === itemId) || {}).name || NAMES[id] || id, itemId));
+      opt("", noneName);
+      Object.entries(C().SLOTS[slot].items).forEach(([id, name]) => opt(id, name));
       card.appendChild(row);
     });
     if (old && old.parentNode) old.parentNode.replaceChild(card, old); else root.appendChild(card);
@@ -484,8 +551,8 @@
     message = ""; tone = ""; soon(200);
   });
 
-  window.ApexProgression = { refresh, render, owns, data, showTab: t => { tab = t; render(); }, startPreview, endPreview, use, buy, claim,
-                             applySaved, _fmt: fmt, _load: load };
+  window.ApexProgression = { refresh, render, owns, data, showTab: (t, kind) => { tab = t; if (kind !== undefined) storeFilter.kind = kind; render(); }, startPreview, endPreview, use, stopUsing, buy, claim,
+                             applySaved, _fmt: fmt, _load: load, _filters: filters, _storeFilter: storeFilter };
   window.renderRewards = () => {
     render(); refresh();
     /* Count anything logged since the last sync. */

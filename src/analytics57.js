@@ -142,15 +142,19 @@
     if (H) {
       const ds = lastDays(30).filter(k => H.targetsOn(k).length);
       if (ds.length) { const full = ds.filter(k => H.targetsOn(k).every(t => H.statusOf(t, k).done)).length; rows.push(["Days with every daily target done (last 30)", `${full} of ${ds.length} (${pct(full, ds.length)}%)`, full / ds.length >= .7 ? "good" : ""]); }
-      const ms = (window.ApexStore ? ApexStore.read("apexMonthlyTargets", []) : []) || [];
-      ms.filter(m => m && m.id < D.monthOf(today())).sort((a, z) => z.id.localeCompare(a.id)).slice(0, 6).forEach(m => {
-        const a = H.monthActuals(m.id), checks = [];
-        if (m.totalHours) checks.push(a.minutes >= m.totalHours * 60); if (m.sessions) checks.push(a.sessions >= m.sessions); if (m.chapters) checks.push(a.chapters >= m.chapters);
-        Object.entries(m.subjects || {}).forEach(([s, t]) => { const x = a.subjects[s] || { minutes: 0, chapters: 0 }; if (t.hours) checks.push(x.minutes >= t.hours * 60); if (t.chapters) checks.push(x.chapters >= t.chapters); });
-        if (checks.length) rows.push([`Monthly targets, ${monthLabel(m.id)}`, `${checks.filter(Boolean).length} of ${checks.length} met`, checks.every(Boolean) ? "good" : ""]);
-      });
+      /* 5.8: custom monthly targets, finished months first. */
+      const T = window.ApexTargets;
+      if (T) {
+        const all = T.load(), months = [...new Set(all.map(t => t.month))].filter(m => m < D.monthOf(today())).sort().reverse().slice(0, 6);
+        months.forEach(m => { const ts = all.filter(t => t.month === m), done = ts.filter(t => T.stateOf(t).done).length;
+          rows.push([`Monthly targets, ${monthLabel(m)}`, `${done} of ${ts.length} completed`, done === ts.length ? "good" : ""]); });
+      }
     }
-    root.appendChild(grid(list("Targets", rows, { empty: "Set daily or monthly study targets on Home to see how often you meet them." })));
+    if (window.ApexGoals) {
+      const gs = ApexGoals.load().filter(g => !g.archived);
+      if (gs.length) rows.push(["Long-term goals", `${gs.filter(g => g.status === "completed").length} completed, ${gs.filter(g => g.status === "in_progress").length} in progress, ${gs.filter(g => g.status === "paused").length} paused`, ""]);
+    }
+    root.appendChild(grid(list("Targets and goals", rows, { empty: "Set daily targets on Home, or monthly targets and long-term goals on their pages, to see how often you meet them." })));
   }
 
   /* ==================================================================
@@ -305,27 +309,12 @@
   }
 
   /* ==================================================================
-     TASKS
-     ================================================================== */
-  function tasksTab(root) {
-    const ts = D.tasks();
-    if (!ts.length) { root.appendChild(h("p", "am-empty an-empty", "No tasks yet.")); return; }
-    const done = ts.filter(t => t.completed), dated = done.filter(t => D.DATE.test(t.doneDay || ""));
-    const pd = dated.filter(t => inPeriod(t.doneDay));
-    root.appendChild(stats([
-      stat("Tasks", String(ts.length), `${done.length} completed, ${ts.length - done.length} open`),
-      stat("Completion rate", `${pct(done.length, ts.length)}%`, "of the tasks on your list"),
-      stat(`Completed, ${periodLabel()}`, String(pd.length), dated.length < done.length ? `${done.length - dated.length} completed before 5.7 have no date` : "")
-    ]));
-    root.appendChild(grid(chart("Tasks completed per day, last 30 days", box => C.columns(box, lastDays(30).map(k => { const n = dated.filter(t => t.doneDay === k).length; return { label: k.slice(8), value: n, title: `${k}: ${n} completed` }; }), { aria: "Tasks completed per day", labelEvery: 3 }), { wide: true, note: "Counts tasks by the day they were ticked off, recorded from 5.7 on." })));
-  }
-
-  /* ==================================================================
      PAGE
      ================================================================== */
-  const TABS = [["study", "Study", studyTab], ["tests", "Tests", testsTab], ["fitness", "Fitness", fitnessTab], ["habits", "Habits", habitsTab], ["finance", "Finance", financeTab], ["tasks", "Tasks", tasksTab]];
+  const TABS = [["study", "Study", studyTab], ["tests", "Tests", testsTab], ["fitness", "Fitness", fitnessTab], ["habits", "Habits", habitsTab], ["finance", "Finance", financeTab]];
   function render() {
     const root = $("anRoot"); if (!root) return;
+    if (!TABS.some(x => x[0] === tab)) tab = "study";       // 5.8: e.g. the removed Tasks tab
     root.replaceChildren();
     const bar = h("div", "an-bar");
     const tabs = h("div", "rw-tabs an-tabs"); tabs.setAttribute("role", "tablist");

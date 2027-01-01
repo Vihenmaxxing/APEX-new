@@ -49,10 +49,6 @@ body.apex-native textarea{ font-size:16px; }
   label.cal-check,
   .hcell{ min-height:44px; }
   button{ padding:13px 18px; }
-  #taskList li input[type=checkbox],
-  .habit-check{ width:24px; height:24px; }
-  #taskList li{ padding:15px 4px; }
-  #taskList li button{ padding:9px 13px; }
   .record-delete{ padding:10px 13px; }
   .wheel-option{ height:44px; }
   /* Stop the browser waiting 300ms to see if a tap is a double-tap. */
@@ -165,12 +161,4 @@ body.apex-native textarea{ font-size:16px; }
 /* --- Touch target widths ---
    Found by docs/tests/test_platform.py: the row delete buttons were tall
    enough but only ~19px wide, which is awkward to hit with a thumb. */
-@media (pointer:coarse){
-  #taskList li button,
-  .record-delete,
-  .toast-x,
-  .habit-actions button{ min-width:44px; }
-  /* The checkbox stays visually small, but its whole row is a target: the
-     task label toggles the same state, and the row is comfortably over 44px. */
-  #taskList li input[type=checkbox]{ width:26px; height:26px; margin:0 4px; }
-}
+/* (5.8: the task list's touch rules were removed with Task Control.) */

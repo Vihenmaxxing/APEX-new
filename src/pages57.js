@@ -225,12 +225,23 @@
     });
     themeCard.appendChild(tg); root.appendChild(themeCard);
 
-    /* 3. Clock */
+    /* 3. Clock (5.8: digital or analogue, with faces) */
     const clockCard = h("section", "card ap-card"); clockCard.appendChild(h("h3", "", "Home clock"));
-    const prev = h("div", "ap-clock-preview"); const c = window.ApexHome ? ApexHome.clockText(new Date(), (read("apexClock", {}) || {}).format === "24" ? "24" : "12") : null;
-    if (c) prev.append(h("strong", "", `${c.time} ${c.suffix}`.trim()), h("span", "", c.date));
-    clockCard.append(h("p", "muted-small", "Colour, ambience and 12- or 24-hour time. You can also click the clock on Home to switch the format."), prev,
-      b("Customise the clock", "secondary", () => { const g = document.querySelector(".apex-clock-gear"); if (g) g.click(); }));
+    clockCard.appendChild(h("p", "muted-small", "Digital or analogue, its face, colour and 12- or 24-hour time. Changes show at once and sync to your account."));
+    const H = window.ApexHome;
+    if (H && H.clockPrefs) {
+      const cp = H.clockPrefs();
+      const cg = h("div", "ap-grid"); cg.setAttribute("role", "radiogroup"); cg.setAttribute("aria-label", "Clock appearance");
+      [["digital", "Digital"], ["analogue", "Analogue"]].forEach(([v, l]) => {
+        const t = h("button", "ap-tile" + (cp.style === v ? " on" : "")); t.type = "button"; t.setAttribute("role", "radio"); t.setAttribute("aria-checked", String(cp.style === v)); t.dataset.clockStyle = v;
+        const sw = h("span", "ap-swatch ap-clock-swatch"); sw.appendChild(H.clockSample(v, H.faceFor(v), true));
+        t.append(sw, h("span", "ap-name", l));
+        t.addEventListener("click", () => { H.setClockStyle(v); renderAppearance(); });
+        cg.appendChild(t);
+      });
+      clockCard.appendChild(cg);
+    }
+    clockCard.appendChild(b("Faces, colour and format", "secondary", () => { if (H && H.customiseClock) H.customiseClock().then(() => renderAppearance()); }));
     root.appendChild(clockCard);
   }
 
@@ -239,6 +250,7 @@
   window.addEventListener("apex:synced", e => {
     const t = (e.detail && e.detail.touched) || [];
     if (t.includes("doc:apexWallpaper")) applyWallpaper();
+    if (t.includes("doc:apexClock") || t.includes("doc:apexCosmetics")) { const p = $("appearancePage"); if (p && !p.hidden) renderAppearance(); }
     if (t.includes("quotes")) { const p = $("quotesPage"); if (p && !p.hidden) renderQuotes(); }
   });
   window.ApexPages57 = { renderQuotes, renderAppearance, applyWallpaper, PRESETS, _getPhoto: getPhoto };

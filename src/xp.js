@@ -85,7 +85,10 @@ function xpSafeRef(read, fallback){
                  catch (e) { return fallback; } };
 }
 const xpRef = {
-  tasks:        xpSafeRef(() => Array.isArray(tasks)        ? tasks        : [], []),
+  /* 5.8: Task Control is removed. Saved tasks stay in storage (and in backups
+     and the cloud), read only here, so XP and achievements already earned
+     from them are kept. */
+  tasks:        xpSafeRef(() => { const v = window.ApexStore ? ApexStore.read("apexTasks", []) : []; return Array.isArray(v) ? v : []; }, []),
   studyRecords: xpSafeRef(() => Array.isArray(studyRecords) ? studyRecords : [], []),
   fit:          xpSafeRef(() => Array.isArray(fit)          ? fit          : [], []),
   habitLogs:    xpSafeRef(() => Array.isArray(habitLogs)    ? habitLogs    : [], []),
@@ -231,11 +234,6 @@ function xpStudyValue(record){
 function xpNormalise(text){ return String(text || "").trim().toLowerCase().replace(/\s+/g, " "); }
 
 const APEXXP = {
-  /* A task moved from incomplete to complete. */
-  task(task){
-    if (!task || !task.id) return 0;
-    return xpAward("task:" + task.id, APEX_XP.values.task, "Task completed", "task");
-  },
   /* A habit checked off for one specific day. */
   habit(habitId, dateKey, habitName){
     if (!habitId || !dateKey) return 0;
@@ -393,16 +391,7 @@ function xpApplyPenalties(){
     }
   }
 
-  /* A task still open after the day it was added counts as missed, once. */
-  const taskList = xpRef.tasks();
-  let taskLost = 0;
-  taskList.forEach(t => {
-    if (!t || !t.id || t.completed || !t.day || t.day >= today) return;
-    if (taskLost >= APEX_XP.penalties.maxPerDay) return;
-    const taken = xpPenalise("miss:task:" + t.id, APEX_XP.penalties.missedTask,
-                             `Task not finished: ${t.text}`, "missed");
-    if (taken > 0){ taskLost += taken; lost += taken; count++; }
-  });
+  /* 5.8: tasks are no longer penalised (Task Control is removed). */
 
   if (lost > 0 && typeof toast === "function"){
     toast(`−${lost} XP`, `${count} missed ${count === 1 ? "item" : "items"} · rest days are never counted`, "other");
@@ -453,7 +442,7 @@ function xpRenderHomeStrip(){
 
 function xpRenderLedger(host, limit){
   const list = [...xpLedger].reverse().slice(0, limit || 60);
-  if (!list.length){ host.appendChild(el("p", "empty-state", "No XP yet. Complete a task, habit or study session to begin.")); return; }
+  if (!list.length){ host.appendChild(el("p", "empty-state", "No XP yet. Complete a habit or study session to begin.")); return; }
   let currentDay = "";
   list.forEach(t => {
     const day = xpEntryDay(t);
@@ -535,7 +524,6 @@ function renderXPPage(){
   const rates = section("How XP is earned");
   const table = el("div", "xp-rates");
   [["Complete a habit", APEX_XP.values.habit + " XP"],
-   ["Complete a task", APEX_XP.values.task + " XP"],
    ["Study, per 30 minutes logged", APEX_XP.values.studyPer30Min + " XP"],
    ["Finish a chapter", APEX_XP.values.chapter + " XP"],
    ["Reach a major target", APEX_XP.values.milestone + " XP"],
@@ -558,12 +546,12 @@ function renderXPPage(){
   const toggleRow = el("label", "cal-check");
   const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!xpState.settings.penalties;
   cb.addEventListener("change", () => { xpState.settings.penalties = cb.checked; xpSaveState(); renderXPPage(); });
-  toggleRow.append(cb, document.createTextNode(" Subtract XP for missed habits and unfinished tasks"));
+  toggleRow.append(cb, document.createTextNode(" Subtract XP for missed habits"));
   settings.append(toggleRow,
-    el("p", "muted-small", `Missed habits and tasks cost ${APEX_XP.penalties.missedHabit} XP each, up to ${APEX_XP.penalties.maxPerDay} XP a day, looking back ${APEX_XP.penalties.lookbackDays} days. A logged rest day protects that whole day, and fitness is never penalised.`));
+    el("p", "muted-small", `Missed habits cost ${APEX_XP.penalties.missedHabit} XP each, up to ${APEX_XP.penalties.maxPerDay} XP a day, looking back ${APEX_XP.penalties.lookbackDays} days. A logged rest day protects that whole day, and fitness is never penalised.`));
   settings.appendChild(btn("Reset XP only", "record-delete", async () => {
     if (!(await ApexDialog.confirm({ title: "Reset your XP?", danger: true, confirmLabel: "Reset XP",
-      message: "Your level, XP and XP history go back to zero on every device. Tasks, habits, study records, fitness records and special days are not touched.",
+      message: "Your level, XP and XP history go back to zero on every device. Habits, study records, fitness records and special days are not touched.",
       record: { label: `Level ${xpProgress(xpState.totalXP).level} · ${Math.round(xpState.totalXP).toLocaleString("en-IN")} XP` } }))) return;
     /* resetAt marks this reset so cloud sync can carry it to other devices. */
     xpState = xpBlankState(); xpState.seeded = true; xpState.resetAt = new Date().toISOString(); xpLedger = [];

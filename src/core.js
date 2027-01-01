@@ -225,7 +225,13 @@ const ApexStore = (() => {
     }
   }
 
+  /* 5.8: a value that cannot be read is kept (and reported) once. Before,
+     every read made another copy: a key read every second (the clock) could
+     slowly fill the device's storage with copies of the same bad value. */
+  const QUARANTINED = new Map();      // key -> the raw text already kept
   function quarantine(key, raw, err) {
+    if (QUARANTINED.get(key) === raw) return;
+    QUARANTINED.set(key, raw);
     const stamp = `apex.corrupt.${key}.${Date.now()}`;
     try { localStorage.setItem(stamp, raw); } catch (e) {}
     lastError = err;

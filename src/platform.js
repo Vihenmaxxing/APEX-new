@@ -71,7 +71,9 @@ const APEX_BACKUP_KEYS = [
   /* 5.6 */
   "apexSpecialDays", "apexSpecialDaysMeta", "apexQuoteDefaultEdits", "apexStudyMerge56",
   /* 5.7 */
-  "apexDailyTargets", "apexTargetLog", "apexMonthlyTargets", "apexTestGoals", "apexClock", "apexWallpaper"
+  "apexDailyTargets", "apexTargetLog", "apexMonthlyTargets", "apexTestGoals", "apexClock", "apexWallpaper",
+  /* 5.8: custom monthly targets, long-term goals, equipped cosmetics */
+  "apexCustomTargets", "apexGoals", "apexCosmetics"
 ];
 window.APEX_BACKUP_KEYS = APEX_BACKUP_KEYS;
 
@@ -89,7 +91,9 @@ const APEX_MERGEABLE = {
   apexSpecialDays:    "id",
   apexDailyTargets:   "id",
   apexTargetLog:      "id",
-  apexMonthlyTargets: "id"
+  apexMonthlyTargets: "id",
+  apexCustomTargets:  "id",
+  apexGoals:          "id"
 };
 
 /* The kind of value each key holds. Checked on import: a value that parses
@@ -103,6 +107,7 @@ const APEX_KEY_SHAPES = {
   apexFinanceTx: "array", apexSpecialDays: "array",
   apexDailyTargets: "array", apexTargetLog: "array", apexMonthlyTargets: "array",
   apexTestGoals: "object?", apexClock: "object?", apexWallpaper: "object?",
+  apexCustomTargets: "array", apexGoals: "array", apexCosmetics: "object?",
   apexXPState: "object", apexNotifyPrefs: "object",
   apexTimerState: "object?", apexQuotePrefs: "object?", apexDailyQuote: "object?",
   apexWatch: "object?", apexStadiumPrefs: "object?", apexMonacoPrefs: "object?",
@@ -132,7 +137,7 @@ function apexStudyRecordOk(r){
 }
 
 const APEX_SCHEMA_VERSION = 2;
-const APEX_APP_VERSION = "5.7";
+const APEX_APP_VERSION = "5.8";
 
 /* ============================================================
    BUILDING A BACKUP
@@ -791,7 +796,14 @@ const APEX_THEMES = [
   { id: "aurora",        name: "Aurora",        dots: ["#2dd4bf", "#a78bfa"], item: "theme-aurora" },
   { id: "arctic",        name: "Arctic",        dots: ["#7dd3fc", "#e0f2fe"], item: "theme-arctic" },
   { id: "midnight-gold", name: "Midnight Gold", dots: ["#eab308", "#facc15"], item: "theme-midnight-gold" },
-  { id: "obsidian",      name: "Obsidian",      dots: ["#8b5cf6", "#18181b"], item: "theme-obsidian" }
+  { id: "obsidian",      name: "Obsidian",      dots: ["#8b5cf6", "#18181b"], item: "theme-obsidian" },
+  /* 5.8 reward themes */
+  { id: "forest",        name: "Forest",        dots: ["#22c55e", "#84cc16"], item: "theme-forest" },
+  { id: "nebula",        name: "Nebula",        dots: ["#e879f9", "#6366f1"], item: "theme-nebula" },
+  { id: "copper",        name: "Copper",        dots: ["#d97745", "#b45309"], item: "theme-copper" },
+  { id: "sapphire",      name: "Sapphire",      dots: ["#2563eb", "#cbd5e1"], item: "theme-sapphire" },
+  { id: "lime",          name: "Cyber lime",    dots: ["#a3e635", "#2dd4bf"], item: "theme-lime" },
+  { id: "prism",         name: "Prism",         dots: ["#f43f5e", "#22d3ee", "#a3e635"], item: "theme-prism" }
 ];
 /* Items this device knows the player owns: the last list the server sent
    (cached by progression.js). Used only to decide what may be shown. */
@@ -821,7 +833,14 @@ function apexApplyTheme(id){
   const root = document.documentElement;
   if (!id || id === "default") root.removeAttribute("data-theme"); else root.setAttribute("data-theme", id);
 }
+/* 5.8: the theme is part of the synced cosmetics (apexCosmetics.theme), so
+   it follows you to your other devices. The device copy (apexTheme) is
+   still written, and used before the synced copy has arrived. */
 function apexGetTheme(){
+  try {
+    const c = window.ApexStore ? ApexStore.read("apexCosmetics", null) : null;
+    if (c && typeof c.theme === "string" && apexThemeAllowed(c.theme)) return c.theme;
+  } catch (e) {}
   try { const v = localStorage.getItem(APEX_THEME_KEY); if (apexThemeAllowed(v)) return v; } catch (e) {}
   return "default";
 }
@@ -829,6 +848,7 @@ function apexSetTheme(id){
   if (!apexThemeAllowed(id)) return false;
   apexApplyTheme(id);
   try { localStorage.setItem(APEX_THEME_KEY, id); } catch (e) { /* applies for this session only */ }
+  try { if (window.ApexCosmetics) ApexCosmetics._save({ theme: id }); } catch (e) {}
   return true;
 }
 apexApplyTheme(apexGetTheme());

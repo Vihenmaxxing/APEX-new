@@ -1,0 +1,239 @@
+/* ==========================================================
+   APEX 5.8 — DESIGN LAYER
+   Loaded after every other stylesheet. Uses the same variables as the
+   5.6/5.7 layers (--panel, --red, --glow-a, --r-card …), so every theme,
+   accent and UI style applies to the new parts too.
+   ========================================================== */
+
+/* ---------- Apex Credits token ---------- */
+.apex-token { width: 1.05em; height: 1.05em; vertical-align: -0.16em; flex: none; overflow: visible; }
+.apex-token .tk-rim { fill: #f5b942; stroke: #fde7a6; stroke-width: 1; stroke-linejoin: round; }
+.apex-token .tk-face { fill: #b9781a; }
+.apex-token .tk-peak { fill: none; stroke: #fff3cf; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.apex-amount { display: inline-flex; align-items: center; gap: .28em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.header-credits { display: inline-flex !important; align-items: center; gap: 6px; }
+.module-icon .apex-token { width: 1em; height: 1em; }
+.rw-balance-num { display: inline-flex; align-items: center; gap: 10px; }
+.rw-balance-num .apex-token { width: .82em; height: .82em; }
+.rw-reward { color: #f8cf6a; font-weight: 650; }
+.rw-history .plus .apex-amount { color: var(--green, #35cf88); }
+.rw-history .minus .apex-amount { color: #ff8c95; }
+
+/* ---------- Player mark: frame + badge ---------- */
+.apex-mark { position: relative; display: inline-flex; align-items: center; flex: none; }
+.apex-mark-ring { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; padding: 3px; background: var(--hair-strong); }
+.apex-mark-face { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; background: var(--panel2, #1a2230); color: var(--text-1); font-weight: 700; font-size: 16px; }
+.apex-mark-ring.frame-steel { background: conic-gradient(from 30deg, #9aa4b2, #f1f5f9, #6b7280, #e2e8f0, #9aa4b2); }
+.apex-mark-ring.frame-ember { background: conic-gradient(#ef4444, #f97316, #facc15, #f97316, #ef4444); box-shadow: 0 0 14px rgba(249,115,22,.45); }
+.apex-mark-ring.frame-aurora { background: conic-gradient(#2dd4bf, #60a5fa, #a78bfa, #2dd4bf); }
+.apex-mark-ring.frame-gold { background: conic-gradient(#a16207, #fde68a, #ca8a04, #fef3c7, #a16207); box-shadow: 0 0 12px rgba(234,179,8,.4); }
+.apex-mark-ring.frame-legend { background: conic-gradient(#f43f5e, #f59e0b, #a3e635, #22d3ee, #818cf8, #e879f9, #f43f5e); box-shadow: 0 0 16px rgba(167,139,250,.5); }
+.apex-mark-badge { position: absolute; right: -6px; bottom: -4px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--panel, #111827); border: 1px solid var(--hair-strong); }
+.apex-badge { width: 14px; height: 14px; fill: #f8cf6a; stroke: none; }
+.apex-badge.badge-scholar, .apex-badge.badge-summit, .apex-badge.badge-crown { fill: none; stroke: #f8cf6a; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.apex-badge.badge-target { fill: #f8cf6a; fill-rule: evenodd; }
+.rw-badge-sample { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--fill-2); }
+.rw-badge-sample .apex-badge { width: 24px; height: 24px; }
+.rw-frame-sample { width: 40px; height: 40px; }
+.rw-font-sample { font-size: 26px; font-weight: 700; line-height: 1; padding: 4px 8px; border-radius: 10px; background: var(--fill-2); }
+.rw-font-sample.font-serif { font-family: Georgia, "Times New Roman", "Noto Serif", serif !important; }
+.rw-font-sample.font-mono { font-family: "Cascadia Code", Consolas, "SF Mono", ui-monospace, "Roboto Mono", monospace !important; }
+.rw-font-sample.font-rounded { font-family: ui-rounded, "SF Pro Rounded", "Nunito", "Varela Round", "Segoe UI", sans-serif !important; font-weight: 800; }
+
+/* ---------- Accent colours (on top of any theme) ---------- */
+html[data-accent] { --red: var(--accent-main); --red-dark: var(--accent-dark); --glow-a: var(--accent-rgb); }
+html[data-accent] button:not(.secondary):not(.record-delete):not(.apex-nav-item):not(.theme-option):not(.ap-tile):not(.module-button):not(.pin-card):not(.apex-clock-face) { background: var(--accent-main); border-color: var(--accent-main); }
+html[data-accent="ice"] button:not(.secondary):not(.record-delete):not(.apex-nav-item):not(.theme-option):not(.ap-tile):not(.module-button):not(.pin-card):not(.apex-clock-face) { color: #0b1220; }
+html[data-accent] .ht-bar i, html[data-accent] .rw-progress i { background: linear-gradient(90deg, var(--accent-dark), var(--accent-main)); }
+
+/* ---------- UI styles (5.8 additions) ---------- */
+html[data-style="sharp"] { --r-card: 4px; --r-ctl: 3px; --r-pill: 4px; }
+html[data-style="sharp"] .card, html[data-style="sharp"] .module-button, html[data-style="sharp"] .rw-card, html[data-style="sharp"] button, html[data-style="sharp"] input, html[data-style="sharp"] select, html[data-style="sharp"] textarea { border-radius: 4px !important; }
+html[data-style="outline"] .card, html[data-style="outline"] .rw-card, html[data-style="outline"] .module-button { background: transparent !important; box-shadow: none !important; border: 1.5px solid var(--hair-strong) !important; }
+html[data-style="outline"] .card:hover, html[data-style="outline"] .module-button:hover { border-color: rgba(var(--glow-a), .6) !important; }
+
+/* ---------- Heading fonts ---------- */
+html[data-font="serif"] { --font-display: Georgia, "Times New Roman", "Noto Serif", serif; }
+html[data-font="mono"] { --font-display: "Cascadia Code", Consolas, "SF Mono", ui-monospace, "Roboto Mono", monospace; }
+html[data-font="rounded"] { --font-display: ui-rounded, "SF Pro Rounded", "Nunito", "Varela Round", "Segoe UI", sans-serif; }
+html[data-font] .card h3, html[data-font] .card > h3, html[data-font] .rw-section > h3, html[data-font] .card h4 { font-family: var(--font-display) !important; }
+html[data-font="rounded"] .page-heading h2, html[data-font="rounded"] .home-intro h2 { font-weight: 800 !important; }
+
+/* ---------- 5.8 reward themes ---------- */
+html[data-theme="forest"]{--bg:#07110a;--panel:#0f1c13;--panel2:#15281b;--panel3:#1b3323;--line:#24432e;--navy:#123020;--red:#22c55e;--red-dark:#15803d;--blue:#84cc16;--blue-light:#bef264;--glow-a:34,197,94;--glow-b:132,204,22}
+html[data-theme="nebula"]{--bg:#0c0816;--panel:#160f26;--panel2:#1f1636;--panel3:#291d47;--line:#37295c;--navy:#25184a;--red:#e879f9;--red-dark:#a21caf;--blue:#6366f1;--blue-light:#a5b4fc;--glow-a:232,121,249;--glow-b:99,102,241}
+html[data-theme="copper"]{--bg:#110b08;--panel:#1c130e;--panel2:#271a13;--panel3:#332219;--line:#4a3022;--navy:#3a2214;--red:#d97745;--red-dark:#9a4a23;--blue:#b45309;--blue-light:#fdba74;--glow-a:217,119,69;--glow-b:180,83,9}
+html[data-theme="sapphire"]{--bg:#060a17;--panel:#0d1428;--panel2:#121c38;--panel3:#182448;--line:#22325e;--navy:#122660;--red:#2563eb;--red-dark:#1d4ed8;--blue:#94a3b8;--blue-light:#e2e8f0;--glow-a:37,99,235;--glow-b:148,163,184}
+html[data-theme="lime"]{--bg:#060a07;--panel:#0d1410;--panel2:#121c16;--panel3:#18251d;--line:#22352a;--navy:#123024;--red:#a3e635;--red-dark:#65a30d;--blue:#2dd4bf;--blue-light:#99f6e4;--glow-a:163,230,53;--glow-b:45,212,191}
+html[data-theme="lime"] button:not(.secondary):not(.record-delete):not(.apex-nav-item):not(.theme-option):not(.ap-tile):not(.module-button):not(.pin-card):not(.apex-clock-face){color:#0b1406}
+html[data-theme="prism"]{--bg:#050507;--panel:#0d0d12;--panel2:#14141b;--panel3:#1b1b24;--line:#2a2a36;--navy:#1d1530;--red:#f43f5e;--red-dark:#be123c;--blue:#22d3ee;--blue-light:#a5f3fc;--glow-a:244,63,94;--glow-b:34,211,238}
+html[data-theme="prism"] body{background:radial-gradient(900px 500px at 0% 0%,rgba(244,63,94,.14),transparent 60%),radial-gradient(900px 500px at 100% 0%,rgba(34,211,238,.12),transparent 60%),radial-gradient(900px 600px at 50% 110%,rgba(163,230,53,.10),transparent 60%),var(--bg)}
+html[data-theme="prism"] .ht-bar i,html[data-theme="prism"] .rw-progress i{background:linear-gradient(90deg,#f43f5e,#f59e0b,#a3e635,#22d3ee,#818cf8)}
+
+/* ---------- Home clock: styles and faces ---------- */
+.apex-clock-face[data-style="analogue"] { align-items: center !important; min-width: 0; padding: 12px 18px !important; }
+.apex-clock-face[data-style="analogue"] .apex-clock-date { text-align: center; }
+.apex-dial { width: clamp(120px, 13vw, 168px); height: auto; display: block; }
+.apex-dial .dial-bg { fill: color-mix(in srgb, var(--panel, #111827) 85%, #000); stroke: color-mix(in srgb, var(--clock-colour, #ef3340) 45%, transparent); stroke-width: 2.5; }
+.apex-dial .tick { stroke: var(--text-3); stroke-width: 1.2; stroke-linecap: round; }
+.apex-dial .tick.major { stroke: var(--text-1); stroke-width: 3; }
+.apex-dial .dial-num { fill: var(--text-1); font: 650 17px var(--font-display); }
+.apex-dial.dial-roman .dial-num { font: 600 13px Georgia, "Times New Roman", serif; letter-spacing: .02em; }
+.apex-dial .dial-ampm { fill: var(--text-3); font: 600 10px var(--font-ui); letter-spacing: .08em; }
+.apex-dial .hand { stroke-linecap: round; }
+.apex-dial .hand.hour { stroke: var(--text-1); stroke-width: 6; }
+.apex-dial .hand.min { stroke: var(--text-1); stroke-width: 4; }
+.apex-dial .hand.sec { stroke: var(--clock-colour, #ef3340); stroke-width: 1.8; }
+.apex-dial .cap { fill: var(--clock-colour, #ef3340); }
+.apex-dial.dial-minimal .dial-bg { stroke-width: 1.2; }
+.apex-dial.dial-minimal .tick.major { stroke-width: 2; }
+.apex-dial.dial-minimal .hand.hour { stroke-width: 4; } .apex-dial.dial-minimal .hand.min { stroke-width: 2.5; }
+.apex-dial .sub-bg { fill: rgba(255,255,255,.04); stroke: var(--hair-strong); stroke-width: 1; }
+.apex-dial .tick.sub { stroke: var(--text-3); stroke-width: 1; }
+.apex-dial .date-win { fill: #f1f5f9; }
+.apex-dial .date-num { fill: #0b1220; font: 700 12px var(--font-ui); }
+.apex-clock[data-ambience="glow"] .apex-dial .dial-bg { filter: drop-shadow(0 6px 24px color-mix(in srgb, var(--clock-colour) 30%, transparent)); }
+.apex-clock[data-ambience="neon"] .apex-dial .dial-bg { stroke: var(--clock-colour); filter: drop-shadow(0 0 8px var(--clock-colour)); }
+.apex-clock[data-ambience="minimal"] .apex-dial .dial-bg { fill: transparent; }
+/* Segment digital */
+.seg-digits { height: clamp(34px, 4.4vw, 52px); width: auto; display: block; }
+.seg-digits .seg { fill: color-mix(in srgb, var(--clock-colour, #ef3340) 12%, transparent); }
+.seg-digits .seg.on { fill: var(--clock-colour, #ef3340); }
+.apex-clock[data-ambience="glow"] .seg-digits .seg.on, .apex-clock[data-ambience="neon"] .seg-digits .seg.on { filter: drop-shadow(0 0 4px var(--clock-colour)); }
+/* Neon digital */
+.apex-clock-face[data-face="neon"] .apex-clock-time, .apex-clock-sample[data-face="neon"] .apex-clock-time {
+  color: transparent !important; -webkit-text-stroke: 1.6px var(--clock-colour, #ef3340);
+  text-shadow: 0 0 10px color-mix(in srgb, var(--clock-colour, #ef3340) 70%, transparent), 0 0 28px color-mix(in srgb, var(--clock-colour, #ef3340) 45%, transparent) !important;
+}
+/* Small samples (Store, previews, settings) */
+.apex-clock-sample { --clock-colour: var(--red, #ef3340); display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; }
+.apex-clock-sample .apex-dial { width: 52px; }
+.apex-clock-sample.is-large .apex-dial { width: 84px; }
+.apex-clock-sample .apex-clock-time { font: 700 20px/1 var(--font-display) !important; color: var(--clock-colour); font-variant-numeric: tabular-nums; }
+.apex-clock-sample .apex-clock-suffix { font-size: 10px; margin-left: 3px; color: var(--text-2); }
+.apex-clock-sample .seg-digits { height: 22px; }
+.apex-clock-sample.is-large .apex-clock-time { font-size: 30px !important; }
+.theme-option .apex-clock-sample { margin-right: 6px; }
+.theme-option .apex-clock-sample .apex-dial { width: 34px; }
+.theme-option .apex-clock-sample .apex-clock-time { font-size: 14px !important; }
+.theme-option .apex-clock-sample .seg-digits { height: 14px; }
+
+/* ---------- Rewards: filters, tiers, store ---------- */
+.rw-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin: 0 0 16px; }
+.rw-filter { display: grid; gap: 4px; font-size: 12px; color: var(--text-3); }
+.rw-filter select { min-width: 150px; padding: 8px 10px; }
+.rw-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); padding-bottom: 8px; }
+.rw-pill.tier { border-radius: 99px; padding: 3px 9px; font-weight: 650; border: 1px solid transparent; }
+.rw-pill.tier.easy { background: rgba(53,207,136,.14); color: #6ee7b7; border-color: rgba(53,207,136,.3); }
+.rw-pill.tier.moderate { background: rgba(96,165,250,.14); color: #93c5fd; border-color: rgba(96,165,250,.3); }
+.rw-pill.tier.hard { background: rgba(251,146,60,.14); color: #fdba74; border-color: rgba(251,146,60,.32); }
+.rw-pill.tier.extreme { background: rgba(244,63,94,.15); color: #fda4af; border-color: rgba(244,63,94,.35); }
+.rw-pill.tier.legendary { background: linear-gradient(90deg, rgba(250,204,21,.22), rgba(232,121,249,.22)); color: #fde68a; border-color: rgba(250,204,21,.45); }
+.rw-card.tier-legendary { border-color: rgba(250,204,21,.35) !important; box-shadow: inset 0 0 0 1px rgba(250,204,21,.08); }
+.rw-card.is-ready { border-color: rgba(var(--glow-a), .6) !important; }
+.rw-unlock { font-size: 12.5px; color: var(--text-3); margin: 6px 0 0; }
+.rw-empty { padding: 14px; }
+.rw-item .rw-card-top { gap: 10px; align-items: center; }
+.rw-earn { margin-top: 18px; }
+.rw-earn summary { cursor: pointer; font-weight: 650; }
+.rw-earn ul { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 6px; color: var(--text-2); font-size: 13.5px; line-height: 1.5; }
+.rw-preview .apex-mark, .rw-preview .apex-clock-sample { margin: 0 6px; }
+.rw-preview button .apex-token { margin: 0 2px; }
+.rw-actions button .apex-amount { margin-left: 4px; }
+
+/* ---------- Monthly targets ---------- */
+.mt-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.mt-month { min-width: 150px; text-align: center; font-size: 16px; }
+.mt-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mt-tools input[type="search"] { min-width: 190px; }
+.mt-list { list-style: none; margin: 12px 0 0; padding: 4px 16px; }
+.mt-list.is-compact { padding: 0; margin: 4px 0 0; }
+.mt-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--hair); }
+.mt-item:last-child { border-bottom: 0; }
+.mt-main { min-width: 0; display: grid; gap: 4px; }
+.mt-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mt-title { font-size: 15px; overflow-wrap: anywhere; }
+.mt-desc { margin: 0; color: var(--text-2); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.mt-nums { font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.mt-meta { color: var(--text-3); font-size: 12px; }
+.mt-item .ht-bar { margin: 2px 0; height: 6px; }
+.mt-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.mt-actions button { padding: 6px 11px; font-size: 12.5px; }
+.mt-pill { font-size: 11.5px; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--hair-strong); color: var(--text-2); white-space: nowrap; }
+.mt-pill.done, .mt-pill.completed { color: #6ee7b7; border-color: rgba(53,207,136,.35); background: rgba(53,207,136,.1); }
+.mt-pill.overdue { color: #fda4af; border-color: rgba(244,63,94,.4); background: rgba(244,63,94,.1); }
+.mt-pill.in_progress { color: #93c5fd; border-color: rgba(96,165,250,.35); background: rgba(96,165,250,.1); }
+.mt-pill.paused { color: #fcd34d; border-color: rgba(250,204,21,.35); background: rgba(250,204,21,.08); }
+.mt-item.is-done .mt-title { color: var(--text-2); }
+.mt-item.is-done .ht-bar i { background: linear-gradient(90deg, #16845c, #35cf88); }
+.mt-item.is-overdue { box-shadow: inset 3px 0 0 rgba(244,63,94,.6); padding-left: 10px; }
+.mt-empty { display: grid; gap: 12px; justify-items: start; }
+.mt-empty p { margin: 0; color: var(--text-2); line-height: 1.5; }
+.mt-history h3 { margin-bottom: 10px !important; }
+.mt-months { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.mt-months button { font-size: 12.5px; padding: 6px 12px; }
+.mt-more { margin-top: 8px; }
+@media (max-width: 640px) { .mt-item { grid-template-columns: minmax(0, 1fr); } .mt-actions { justify-content: flex-start; } }
+
+/* ---------- Long-term goals ---------- */
+.lg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; margin-top: 14px; }
+.lg-card { display: grid; gap: 8px; align-content: start; }
+.lg-top { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+.lg-title { margin: 0 !important; overflow-wrap: anywhere; }
+.lg-card.status-completed { border-color: rgba(53,207,136,.35) !important; }
+.lg-card.status-paused { opacity: .85; }
+.lg-card.is-overdue { border-color: rgba(244,63,94,.4) !important; }
+.lg-card .mt-actions { justify-content: flex-start; margin-top: 4px; }
+.lg-bar { position: relative; }
+.lg-bar .ht-bar { margin: 2px 0; }
+.lg-pace { position: absolute; top: -3px; width: 2px; height: 12px; background: var(--text-1); border-radius: 2px; opacity: .7; transform: translateX(-1px); }
+
+/* ---------- The PYQ reader ---------- */
+.apex-reader { width: min(1400px, 97vw); height: min(94vh, 1400px); }
+.apex-reader.is-full { width: 100vw !important; height: 100vh !important; max-width: none !important; max-height: none !important; margin: 0; border-radius: 0 !important; border: 0 !important; inset: 0; }
+.apex-reader:fullscreen { width: 100vw; height: 100vh; border-radius: 0; }
+.rd-bar { flex-wrap: wrap; gap: 8px 12px !important; }
+.rd-title { flex: 1 1 200px; }
+.rd-group { display: inline-flex; align-items: center; gap: 4px; }
+.rd-btn { padding: 6px 11px !important; font-size: 13px !important; min-width: 34px; }
+.rd-page { width: 62px; padding: 6px 8px !important; text-align: center; }
+.rd-of, .rd-zoom { font-size: 13px; color: var(--text-2); min-width: 48px; text-align: center; font-variant-numeric: tabular-nums; }
+.rd-save { padding: 6px 12px; border-radius: var(--r-ctl); border: 1px solid var(--hair-strong); color: var(--text-1); text-decoration: none; font-size: 13px; }
+.rd-close { padding: 6px 14px !important; }
+.apex-reader.is-full .rd-bar { padding: 6px 12px !important; background: rgba(8,10,16,.92); }
+.apex-reader.is-full .rd-title { font-size: 13px; }
+.rd-stage { position: relative; flex: 1; min-height: 0; overflow: auto; background: #1b1d22; outline: none; display: flex; padding: 24px; }
+.apex-reader.is-full .rd-stage { padding: 12px; background: #111215; }
+.rd-book { position: relative; display: flex; align-items: flex-start; justify-content: center; perspective: 2400px; transform-style: preserve-3d; margin: auto; flex: none; }
+.rd-page-slot { position: relative; background: #fff; box-shadow: 0 6px 28px rgba(0,0,0,.45); line-height: 0; }
+.rd-page-slot.is-blank { background: #f4f4f2; }
+.rd-book[data-mode="spread"] .rd-page-slot.left { box-shadow: -4px 6px 28px rgba(0,0,0,.45); }
+.rd-book[data-mode="spread"] .rd-page-slot.right { box-shadow: 4px 6px 28px rgba(0,0,0,.45); }
+.rd-book[data-mode="spread"] .rd-page-slot.left::after { content: ""; position: absolute; inset: 0 0 0 auto; width: 34px; background: linear-gradient(90deg, transparent, rgba(0,0,0,.16)); pointer-events: none; }
+.rd-book[data-mode="spread"] .rd-page-slot.right::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 34px; background: linear-gradient(270deg, transparent, rgba(0,0,0,.16)); pointer-events: none; }
+.rd-canvas { display: block; }
+.rd-error { color: #fda4af; padding: 30px; }
+.rd-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.rd-exit-full { display: none; position: absolute; right: 16px; bottom: 16px; z-index: 5; padding: 8px 14px !important; border-radius: 99px !important; background: rgba(15,18,26,.85) !important; border: 1px solid var(--hair-strong) !important; color: var(--text-1) !important; font-size: 13px !important; }
+.apex-reader.is-full .rd-exit-full { display: inline-flex; }
+/* The turning leaf */
+.rd-leaf { position: absolute; transform-style: preserve-3d; pointer-events: none; z-index: 3; }
+.rd-strip { position: absolute; top: 0; transform-style: preserve-3d; transform-origin: left center; will-change: transform; }
+.rd-leaf.back .rd-strip { transform-origin: right center; }
+.rd-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; background: #fff; overflow: hidden; line-height: 0; }
+.rd-face.back { transform: rotateY(180deg); }
+.rd-face.is-blank { background: #f4f4f2; }
+.rd-face canvas { display: block; }
+.rd-shade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
+.rd-cast { position: absolute; top: 0; bottom: 0; width: 100%; opacity: 0; pointer-events: none; z-index: 2; --reach: 100%; }
+.rd-cast.on-right { left: 0; background: linear-gradient(90deg, rgba(0,0,0,.42), rgba(0,0,0,.18) calc(var(--reach) * .6), transparent var(--reach)); }
+.rd-cast.on-left { right: 0; background: linear-gradient(270deg, rgba(0,0,0,.42), rgba(0,0,0,.18) calc(var(--reach) * .6), transparent var(--reach)); }
+.rd-cast.land.on-left { background: linear-gradient(270deg, rgba(0,0,0,.35), transparent 70%); }
+.rd-cast.land.on-right { background: linear-gradient(90deg, rgba(0,0,0,.35), transparent 70%); }
+/* Reduced motion: a short fade instead of the turn */
+.rd-fade { position: absolute; inset: 0; margin: auto; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity .16s linear; z-index: 4; background: #1b1d22; }
+.rd-fade.on { opacity: 1; }
+.apex-reader.is-turning .rd-btn, .apex-reader.is-turning .rd-page { cursor: progress; }
+@media (max-width: 720px) { .rd-title { flex-basis: 100%; } .rd-save { display: none; } }
+.ap-clock-swatch { display: grid !important; place-items: center; background: var(--fill-1) !important; }
+.rw-msg:not(:empty) { margin: 0 0 12px; }

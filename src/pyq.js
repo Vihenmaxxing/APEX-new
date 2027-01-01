@@ -117,14 +117,19 @@
       try { await ApexNative.openBlob(rec.blob, name, "application/pdf"); } catch (e) { say(String(e && e.message || e), "bad"); }
       return;
     }
-    const url = URL.createObjectURL(rec.blob);
+    /* 5.8: APEX's own reader (pdfviewer58.js): single and two-page modes,
+       zoom, full screen and the book page turn. It falls back to the
+       browser's viewer by itself if it cannot run here. */
+    const saveName = (p.title || "paper").replace(/[\\/:*?"<>|]+/g, "-") + ".pdf";
+    const blob = rec.blob instanceof Blob ? rec.blob : new Blob([rec.blob], { type: "application/pdf" });
+    if (window.ApexPdfViewer) { try { await ApexPdfViewer.open(blob, { title: p.title, saveName }); return; } catch (e) { console.warn("APEX: reader failed", e); } }
+    const url = URL.createObjectURL(blob);
     const dlg = h("dialog", "pyq-viewer");
     const bar = h("div", "pyq-viewer-bar");
-    const save = h("a", "secondary pyq-save", "Save a copy"); save.href = url; save.download = (p.title || "paper").replace(/[\\/:*?"<>|]+/g, "-") + ".pdf";
+    const save = h("a", "secondary pyq-save", "Save a copy"); save.href = url; save.download = saveName;
     bar.append(h("strong", "", p.title), save, b("Close", "", () => dlg.close()));
     const frame = h("iframe"); frame.src = url; frame.title = p.title;
     dlg.append(bar, frame);
-    if (window.Capacitor) dlg.appendChild(h("p", "muted-small pyq-note", "If the paper does not appear here, use “Save a copy” and open it with your phone’s PDF viewer."));
     dlg.addEventListener("close", () => { URL.revokeObjectURL(url); dlg.remove(); });
     document.body.appendChild(dlg);
     dlg.showModal();

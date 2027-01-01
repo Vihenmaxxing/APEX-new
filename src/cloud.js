@@ -263,13 +263,18 @@
     /* 5.7 */
     { c: "targets",      key: "apexDailyTargets" },
     { c: "targetLog",    key: "apexTargetLog" },
-    { c: "monthTargets", key: "apexMonthlyTargets" }
+    { c: "monthTargets", key: "apexMonthlyTargets" },
+    /* 5.8: custom monthly targets and long-term goals */
+    { c: "mtargets",     key: "apexCustomTargets" },
+    { c: "goals",        key: "apexGoals" }
   ];
   /* Single values: settings, preferences and progress. */
   const DOCS = ["apexFinanceSettings", "apexQuotePrefs", "apexQuoteDefaultEdits", "apexNotifyPrefs",
                 "apexSessions", "apexXPState", "apexEvents", "apexWatch",
                 /* 5.7: test goals, clock and wallpaper settings (the wallpaper photo itself stays on the device) */
-                "apexTestGoals", "apexClock", "apexWallpaper"];
+                "apexTestGoals", "apexClock", "apexWallpaper",
+                /* 5.8: equipped cosmetics, and the one-time 5.7 targets copy marker */
+                "apexCosmetics", "apexTargetsMeta"];
   const SYNCED_KEYS = new Set(ARRAYS.map(a => a.key).concat(DOCS));
 
   /* Records written before ids existed get a stable id from their content. */
@@ -432,7 +437,7 @@
   function refreshModules(touched) {
     const safe = (name, fn) => { try { fn(); } catch (e) { console.warn(`APEX sync: refreshing ${name} failed`, e); } };
     const has = t => touched.has(t);
-    if (has("tasks")) safe("tasks", () => { tasks = read("apexTasks", []); if (typeof renderTasks === "function") renderTasks(); });
+    /* 5.8: tasks still sync (kept for history), but nothing shows them. */
     if (has("habits") || has("habitLogs")) safe("habits", () => {
       habits = read("apexHabits", []); habitLogs = read("apexHabitLogs", []);
       if (typeof renderHabits === "function") renderHabits();

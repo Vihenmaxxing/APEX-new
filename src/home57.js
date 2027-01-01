@@ -1,8 +1,11 @@
 /* ==========================================
    APEX 5.7 — HOME: clock, pinned countdowns, daily targets, monthly targets
+   5.8: the clock can be digital or analogue, with faces from the Apex Store;
+   monthly targets are fully custom (targets58.js) and Task Control's
+   "tasks ticked off" target kind is retired.
 
    Storage (all synced and in backups unless noted):
-     apexClock           { format: "12"|"24", colour, ambience }
+     apexClock           { format: "12"|"24", colour, ambience, style: "digital"|"analogue" (5.8) }
      apexDailyTargets    [ { id, title, kind, amount, subject, repeat: "daily"|"once",
                              date, remindAt: "HH:MM"|"", createdAt, updatedAt } ]
      apexTargetLog       [ { id: targetId|date, targetId, date, title, at } ]  a target ticked off by hand
@@ -10,7 +13,7 @@
                              subjects: { Physics: { hours, chapters } }, updatedAt } ]
      apexReminderLog     { "targetId|date": ISO time }   device only: which reminders were shown
 
-   Targets that count something (study minutes, tasks, habits …) are measured
+   Targets that count something (study minutes, habits, workouts …) are measured
    from the real records every time they are drawn, so editing or deleting a
    record changes them at once. Plain targets are ticked off by hand.
    Pinned countdowns read the Special Days records themselves.
@@ -68,14 +71,19 @@
 
   /* ==================================================================
      1. CLOCK
+     5.8: digital or analogue (apexClock.style, synced), each with faces
+     from the Apex Store (cosmetics58.js: clockDigital / clockAnalogue).
+     The 12/24-hour setting applies to the digital clock; the analogue
+     dial shows AM or PM in 12-hour mode.
      ================================================================== */
   const CLOCK_KEY = "apexClock";
   const CLOCK_COLOURS = [["accent", "Theme accent"], ["#f2f5f9", "White"], ["#9fd3ff", "Ice"], ["#7ef0b4", "Mint"], ["#ffc66d", "Amber"], ["#ff8fa3", "Rose"]];
   const AMBIENCE = [["calm", "Calm"], ["glow", "Glow"], ["neon", "Neon"], ["minimal", "Minimal"]];
   const clockPrefs = () => { const c = read(CLOCK_KEY, null); const o = c && typeof c === "object" ? c : {};
     return { format: o.format === "24" ? "24" : "12", colour: CLOCK_COLOURS.some(x => x[0] === o.colour) ? o.colour : "accent",
-             ambience: AMBIENCE.some(x => x[0] === o.ambience) ? o.ambience : "glow" }; };
-  const saveClock = p => write(CLOCK_KEY, { ...p, updatedAt: nowIso() });
+             ambience: AMBIENCE.some(x => x[0] === o.ambience) ? o.ambience : "glow",
+             style: o.style === "analogue" ? "analogue" : "digital" }; };
+  const saveClock = p => write(CLOCK_KEY, { ...clockPrefs(), ...p, updatedAt: nowIso() });
   const WD = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const MO = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   /* "Wednesday, 23 December 2026" and "08:10:35 PM", in this device's own timezone. */
@@ -85,7 +93,109 @@
     if (format === "12") { suffix = hr >= 12 ? "PM" : "AM"; hr = hr % 12 || 12; }
     return { date, time: `${pad(hr)}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`, suffix };
   }
-  let clockTimer = null;
+  /* The face in use for a style: the equipped one, if owned. */
+  function faceFor(style) {
+    const e = window.ApexCosmetics ? ApexCosmetics.equipped() : {};
+    return style === "analogue" ? (e.clockAnalogue || "classic") : (e.clockDigital || "standard");
+  }
+
+  /* ---- drawing: shared by the Home clock and the small previews ---- */
+  const SVGNS = "http://www.w3.org/2000/svg";
+  const sv = (tag, attrs) => { const n = document.createElementNS(SVGNS, tag); Object.entries(attrs || {}).forEach(([k, v]) => n.setAttribute(k, v)); return n; };
+  /* Seven-segment digits (Segment digital face). */
+  const SEG_ON = { "0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc", "5": "afgcd", "6": "afgedc", "7": "abc", "8": "abcdefg", "9": "abcdfg" };
+  const SEG_PTS = { a: "3,1 15,1 13,3 5,3", b: "16,2 16,13 14,12 14,4", c: "16,15 16,26 14,24 14,16", d: "3,27 15,27 13,25 5,25",
+                    e: "2,15 2,26 4,24 4,16", f: "2,2 2,13 4,12 4,4", g: "3,14 5,12.8 13,12.8 15,14 13,15.2 5,15.2" };
+  function segmentSvg(textValue) {
+    let x = 0; const parts = [];
+    [...textValue].forEach(ch => {
+      if (ch === ":") { parts.push({ x, ch }); x += 8; }
+      else if (SEG_ON[ch]) { parts.push({ x, ch }); x += 20; }
+    });
+    const s = sv("svg", { viewBox: `0 0 ${Math.max(1, x - 2)} 28`, class: "seg-digits", "aria-hidden": "true" });
+    parts.forEach(p => {
+      const g = sv("g", { transform: `translate(${p.x} 0)` });
+      if (p.ch === ":") { g.append(sv("rect", { x: 2, y: 8, width: 3, height: 3, class: "seg on" }), sv("rect", { x: 2, y: 17, width: 3, height: 3, class: "seg on" })); }
+      else Object.entries(SEG_PTS).forEach(([k, pts]) => g.appendChild(sv("polygon", { points: pts, class: "seg" + (SEG_ON[p.ch].includes(k) ? " on" : "") })));
+      s.appendChild(g);
+    });
+    return s;
+  }
+  const ROMAN = ["XII", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI"];
+  function dialSvg(face) {
+    const s = sv("svg", { viewBox: "0 0 200 200", class: "apex-dial dial-" + face, "aria-hidden": "true" });
+    s.appendChild(sv("circle", { cx: 100, cy: 100, r: 96, class: "dial-bg" }));
+    for (let i = 0; i < 60; i++) {
+      const major = i % 5 === 0;
+      if (face === "minimal" && !major) continue;
+      const r1 = major ? (face === "minimal" ? 80 : 82) : 88, r2 = 92;
+      s.appendChild(sv("line", { x1: 100, y1: 100 - r2, x2: 100, y2: 100 - r1, transform: `rotate(${i * 6} 100 100)`, class: major ? "tick major" : "tick" }));
+    }
+    const numeral = (n, i, r) => {
+      const a = i * 30 * Math.PI / 180;
+      const t = sv("text", { x: (100 + r * Math.sin(a)).toFixed(1), y: (100 - r * Math.cos(a) + 6).toFixed(1), class: "dial-num", "text-anchor": "middle" });
+      t.textContent = n; s.appendChild(t);
+    };
+    if (face === "classic") [[12, 0], [3, 3], [6, 6], [9, 9]].forEach(([n, i]) => numeral(n, i, 68));
+    if (face === "roman") ROMAN.forEach((n, i) => numeral(n, i, 70));
+    if (face === "chrono") {
+      [[12, 0], [9, 9]].forEach(([n, i]) => numeral(n, i, 68));
+      s.appendChild(sv("circle", { cx: 100, cy: 140, r: 19, class: "sub-bg" }));
+      for (let i = 0; i < 12; i++) s.appendChild(sv("line", { x1: 100, y1: 123, x2: 100, y2: 126, transform: `rotate(${i * 30} 100 140)`, class: "tick sub" }));
+      s.appendChild(sv("rect", { x: 132, y: 91, width: 26, height: 18, rx: 3, class: "date-win" }));
+      const dt = sv("text", { x: 145, y: 104.5, class: "date-num", "text-anchor": "middle" }); dt.dataset.part = "date"; s.appendChild(dt);
+      s.appendChild(sv("line", { x1: 100, y1: 143, x2: 100, y2: 124, class: "hand sec", "data-part": "subsec" }));
+      s.appendChild(sv("circle", { cx: 100, cy: 140, r: 2, class: "cap" }));
+    }
+    const ampm = sv("text", { x: 100, y: face === "chrono" ? 66 : 132, class: "dial-ampm", "text-anchor": "middle" }); ampm.dataset.part = "ampm"; s.appendChild(ampm);
+    s.appendChild(sv("line", { x1: 100, y1: 112, x2: 100, y2: 52, class: "hand hour", "data-part": "hour" }));
+    s.appendChild(sv("line", { x1: 100, y1: 114, x2: 100, y2: 28, class: "hand min", "data-part": "min" }));
+    if (face !== "chrono") s.appendChild(sv("line", { x1: 100, y1: 120, x2: 100, y2: 16, class: "hand sec", "data-part": "sec" }));
+    s.appendChild(sv("circle", { cx: 100, cy: 100, r: 4.5, class: "cap" }));
+    return s;
+  }
+  function setDial(svg, d, format) {
+    const part = n => svg.querySelector(`[data-part="${n}"]`);
+    const hr = (d.getHours() % 12 + d.getMinutes() / 60) * 30, mi = (d.getMinutes() + d.getSeconds() / 60) * 6, se = d.getSeconds() * 6;
+    const set = (n, deg, cy = 100) => { const p = part(n); if (p) p.setAttribute("transform", `rotate(${deg.toFixed(2)} 100 ${cy})`); };
+    set("hour", hr); set("min", mi); set("sec", se); set("subsec", se, 140);
+    const dt = part("date"); if (dt) dt.textContent = String(d.getDate());
+    const ap = part("ampm"); if (ap) ap.textContent = format === "12" ? (d.getHours() >= 12 ? "PM" : "AM") : "";
+  }
+  /* Builds a clock face into `host` and returns a function that updates it. */
+  function mountFace(host, style, face, opts = {}) {
+    host.replaceChildren();
+    host.dataset.style = style; host.dataset.face = face;
+    if (style === "analogue") {
+      const dial = dialSvg(face); host.appendChild(dial);
+      let date = null; if (opts.date) { date = h("span", "apex-clock-date"); host.appendChild(date); }
+      return (d, format) => { setDial(dial, d, format); if (date) date.textContent = clockText(d, format).date; };
+    }
+    const line = h("span", "apex-clock-line");
+    const time = h("span", "apex-clock-time"), suffix = h("span", "apex-clock-suffix");
+    line.append(time, suffix); host.appendChild(line);
+    let date = null; if (opts.date) { date = h("span", "apex-clock-date"); host.appendChild(date); }
+    let last = "";
+    return (d, format) => {
+      const c = clockText(d, format);
+      if (face === "segment") { if (c.time !== last) { time.replaceChildren(segmentSvg(c.time)); last = c.time; } time.setAttribute("aria-label", c.time); }
+      else time.textContent = c.time;
+      suffix.textContent = c.suffix; if (date) date.textContent = c.date;
+    };
+  }
+  /* A small live sample of a face (Store cards, previews, Appearance). */
+  const samples = new Set();
+  function clockSample(style, face, large) {
+    const box = h("span", "apex-clock-sample" + (large ? " is-large" : "")); box.setAttribute("role", "img");
+    const names = window.ApexCosmetics ? ApexCosmetics.SLOTS[style === "analogue" ? "clockAnalogue" : "clockDigital"].items : {};
+    box.setAttribute("aria-label", `${names[face] || face} clock face`);
+    const upd = mountFace(box, style, face, {}); box._upd = upd; samples.add(box);
+    upd(new Date(), clockPrefs().format);
+    return box;
+  }
+  setInterval(() => { const d = new Date(), f = clockPrefs().format; samples.forEach(b => { if (!b.isConnected) { samples.delete(b); return; } try { b._upd(d, f); } catch (e) {} }); }, 1000);
+
+  let clockTimer = null, updateMain = null;
   function buildClock() {
     const slot = $("watchSlot");
     let box = $("apexClock");
@@ -95,44 +205,112 @@
       else return;
     }
     box.replaceChildren();
-    const face = h("button", "apex-clock-face"); face.type = "button"; face.id = "apexClockFace";
-    face.title = "Click to switch between 12-hour and 24-hour time";
-    const time = h("span", "apex-clock-time"); time.id = "apexClockTime";
-    const suffix = h("span", "apex-clock-suffix"); suffix.id = "apexClockSuffix";
-    const date = h("span", "apex-clock-date"); date.id = "apexClockDate";
-    const line = h("span", "apex-clock-line"); line.append(time, suffix);
-    face.append(line, date);
-    face.addEventListener("click", () => { const p = clockPrefs(); p.format = p.format === "12" ? "24" : "12"; saveClock(p); applyClock(); tickClock(); });
+    const p = clockPrefs(), face = faceFor(p.style);
+    const btn = h("button", "apex-clock-face"); btn.type = "button"; btn.id = "apexClockFace";
+    updateMain = mountFace(btn, p.style, face, { date: true });
+    /* Ids kept from 5.7 for the digital clock (other code and tests read them). */
+    const t = btn.querySelector(".apex-clock-time"); if (t) t.id = "apexClockTime";
+    const sfx = btn.querySelector(".apex-clock-suffix"); if (sfx) sfx.id = "apexClockSuffix";
+    const dt = btn.querySelector(".apex-clock-date"); if (dt) dt.id = "apexClockDate";
+    btn.addEventListener("click", () => {
+      const q = clockPrefs();
+      if (q.style === "digital") { saveClock({ format: q.format === "12" ? "24" : "12" }); applyClock(); tickClock(); }
+      else customiseClock();
+    });
     const gear = b("Customise", "secondary apex-clock-gear", customiseClock); gear.setAttribute("aria-label", "Customise the clock");
-    box.append(face, gear);
+    box.append(btn, gear);
     applyClock(); tickClock();
   }
   function applyClock() {
     const box = $("apexClock"); if (!box) return;
     const p = clockPrefs();
-    box.dataset.ambience = p.ambience; box.dataset.format = p.format;
+    /* Style or face changed (here, on another device, or in the Store): rebuild. */
+    const btn = $("apexClockFace");
+    if (btn && (btn.dataset.style !== p.style || btn.dataset.face !== faceFor(p.style))) { buildClock(); return; }
+    box.dataset.ambience = p.ambience; box.dataset.format = p.format; box.dataset.style = p.style;
     box.style.setProperty("--clock-colour", p.colour === "accent" ? "var(--red, #ef3340)" : p.colour);
-    const face = $("apexClockFace"); if (face) face.setAttribute("aria-label", `Current time, ${p.format}-hour. Click to switch to ${p.format === "12" ? "24" : "12"}-hour.`);
+    if (btn) {
+      btn.title = p.style === "digital" ? "Click to switch between 12-hour and 24-hour time" : "Click to customise the clock";
+      btn.setAttribute("aria-label", p.style === "digital" ? `Current time, ${p.format}-hour. Click to switch to ${p.format === "12" ? "24" : "12"}-hour.` : "Analogue clock. Click to customise.");
+    }
   }
   function tickClock() {
     clearTimeout(clockTimer);
-    const t = $("apexClockTime"); if (!t) return;
-    const now = new Date(), p = clockPrefs(), c = clockText(now, p.format);
-    t.textContent = c.time; $("apexClockSuffix").textContent = c.suffix; $("apexClockDate").textContent = c.date;
-    t.setAttribute("datetime", now.toISOString());
+    if (!updateMain || !$("apexClockFace")) return;
+    const now = new Date(), p = clockPrefs();
+    updateMain(now, p.format);
+    const t = $("apexClockTime"); if (t) t.setAttribute("datetime", now.toISOString());
+    /* The analogue clock's spoken label is refreshed once a minute. */
+    const btn = $("apexClockFace");
+    if (btn && p.style === "analogue" && (now.getSeconds() === 0 || !btn.dataset.spoken)) {
+      const c = clockText(now, "12"); btn.dataset.spoken = "1";
+      btn.setAttribute("aria-label", `Analogue clock showing ${c.time.slice(0, 5)} ${c.suffix}, ${c.date}. Click to customise.`);
+    }
     clockTimer = setTimeout(tickClock, 1000 - now.getMilliseconds() + 5);   // on the second
+  }
+  function faceOptions(style) {
+    const C = window.ApexCosmetics; if (!C) return [];
+    const slot = style === "analogue" ? "clockAnalogue" : "clockDigital";
+    return Object.entries(C.SLOTS[slot].items).filter(([id]) => C.owns(slot, id)).map(([value, label]) => ({ value, label }));
+  }
+  /* Style changes apply at once, everywhere the clock is shown. */
+  function setClockStyle(style) {
+    saveClock({ style: style === "analogue" ? "analogue" : "digital" });
+    applyClock(); tickClock();
+    try { window.dispatchEvent(new CustomEvent("apex:clock", { detail: clockPrefs() })); } catch (e) {}
   }
   async function customiseClock() {
     const p = clockPrefs();
     const v = await ApexDialog.form({ title: "Customise the clock",
-      message: "Click the clock itself to switch between 12-hour and 24-hour time.",
-      fields: [{ name: "colour", label: "Colour", type: "select", value: p.colour, options: CLOCK_COLOURS.map(([value, label]) => ({ value, label })) },
+      message: "Digital or analogue, and its face. More faces are in the Apex Store. Click the digital clock itself to switch between 12-hour and 24-hour time.",
+      fields: [{ name: "style", label: "Clock", type: "select", value: p.style, options: [{ value: "digital", label: "Digital" }, { value: "analogue", label: "Analogue" }] },
+               { name: "digitalFace", label: "Digital face", type: "select", value: faceFor("digital"), options: faceOptions("digital") },
+               { name: "analogueFace", label: "Analogue face", type: "select", value: faceFor("analogue"), options: faceOptions("analogue") },
+               { name: "colour", label: "Colour", type: "select", value: p.colour, options: CLOCK_COLOURS.map(([value, label]) => ({ value, label })) },
                { name: "ambience", label: "Ambience", type: "select", value: p.ambience, options: AMBIENCE.map(([value, label]) => ({ value, label })) },
                { name: "format", label: "Time format", type: "select", value: p.format, options: [{ value: "12", label: "12-hour (08:10:35 PM)" }, { value: "24", label: "24-hour (20:10:35)" }] }] });
     if (!v) return;
-    saveClock({ format: v.format, colour: v.colour, ambience: v.ambience }); applyClock(); tickClock();
+    if (window.ApexCosmetics) { ApexCosmetics.equip("clockDigital", v.digitalFace); ApexCosmetics.equip("clockAnalogue", v.analogueFace); }
+    saveClock({ format: v.format, colour: v.colour, ambience: v.ambience, style: v.style }); applyClock(); tickClock();
+    try { window.dispatchEvent(new CustomEvent("apex:clock", { detail: clockPrefs() })); } catch (e) {}
     ApexDialog.notify("Clock updated.", "ok");
   }
+  /* Settings → Appearance: the clock preference. */
+  function clockSettingsCard() {
+    const p = clockPrefs();
+    const card = h("div", "card settings-section"); card.id = "settingsClock";
+    card.appendChild(h("h3", "", "Clock"));
+    card.appendChild(h("p", "muted-small", "How the Home clock looks. Synced to your account."));
+    const row = h("div", "theme-options"); row.setAttribute("role", "radiogroup"); row.setAttribute("aria-label", "Clock appearance");
+    [["digital", "Digital"], ["analogue", "Analogue"]].forEach(([v, l]) => {
+      const o = h("button", "theme-option"); o.type = "button"; o.setAttribute("role", "radio"); o.setAttribute("aria-checked", String(p.style === v)); o.dataset.clockStyle = v;
+      o.appendChild(clockSample(v, faceFor(v), false)); o.appendChild(document.createTextNode(" " + l));
+      o.addEventListener("click", () => { setClockStyle(v); const c = clockSettingsCard(); card.replaceWith(c); });
+      row.appendChild(o);
+    });
+    card.appendChild(row);
+    const acts = h("div", "settings-actions"); acts.appendChild(b("Faces, colour and format", "secondary", customiseClock));
+    card.appendChild(acts);
+    return card;
+  }
+  (function hookSettings() {
+    const add = () => {
+      const rs = window.renderSettings;
+      if (typeof rs !== "function" || rs.__clock) return;
+      const wrapped = function () {
+        const r = rs.apply(this, arguments);
+        try {
+          const root = $("settingsRoot");
+          if (root) { const old = $("settingsClock"); if (old) old.remove(); root.appendChild(clockSettingsCard()); if (window.ApexNav) ApexNav.organizeSettings(); }
+        } catch (e) { console.error("APEX clock settings", e); }
+        return r;
+      };
+      Object.keys(rs).forEach(k => { wrapped[k] = rs[k]; });
+      wrapped.__clock = true; window.renderSettings = wrapped;
+    };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", add); else add();
+  })();
+  window.addEventListener("apex:cosmetics", () => { applyClock(); });
 
   /* ==================================================================
      2. PINNED SPECIAL DAYS
@@ -178,12 +356,15 @@
     subject_minutes: { label: "Study minutes in one subject",   unit: "min",   amount: true, subject: true },
     study_sessions:  { label: "Study sessions",                 unit: "",      amount: true },
     chapters:        { label: "Chapters finished",              unit: "",      amount: true },
-    tasks_done:      { label: "Tasks ticked off",               unit: "",      amount: true },
     habits_done:     { label: "Habit check-ins",                unit: "",      amount: true },
     workout:         { label: "Workouts logged",                unit: "",      amount: true },
     tests_logged:    { label: "Tests recorded",                 unit: "",      amount: true }
   };
-  const loadTargets = () => (Array.isArray(read(T_KEY, [])) ? read(T_KEY, []) : []).filter(t => t && t.id && t.title && KINDS[t.kind]);
+  /* 5.8: a "tasks ticked off" target (Task Control is removed) becomes a
+     target you tick off by hand, keeping its title and history. */
+  const loadTargets = () => (Array.isArray(read(T_KEY, [])) ? read(T_KEY, []) : [])
+    .map(t => (t && t.kind === "tasks_done" ? { ...t, kind: "manual", amount: null } : t))
+    .filter(t => t && t.id && t.title && KINDS[t.kind]);
   const loadLog = () => (Array.isArray(read(L_KEY, [])) ? read(L_KEY, []) : []).filter(l => l && l.targetId && D.DATE.test(l.date || ""));
   const createdDay = t => (t.createdAt ? D.keyOf(new Date(t.createdAt)) : "2000-01-01");
   /* Targets that apply on a given day. */
@@ -197,7 +378,6 @@
       case "subject_minutes": return st().filter(r => D.norm(r.subject) === D.norm(t.subject)).reduce((s, r) => s + r.minutes, 0);
       case "study_sessions": return st().length;
       case "chapters": return D.chapters().filter(c => c.date === k).length;
-      case "tasks_done": return D.tasks().filter(x => x.completed && x.doneDay === k).length;
       case "habits_done": return D.habitLogs().filter(l => l.date === k && l.completed).length;
       case "workout": return D.fitness().filter(r => r.date === k && r.kind !== "rest").length;
       case "tests_logged": return D.tests().filter(x => x.date === k).length;
@@ -366,89 +546,17 @@
   }
 
   /* ==================================================================
-     4. MONTHLY STUDY TARGETS
+     4. MONTHLY TARGETS
+     5.8: custom targets (targets58.js). This card shows the current month;
+     the Monthly targets page has every month and every target. Your 5.7
+     monthly study targets are carried over into it once.
      ================================================================== */
-  const M_KEY = "apexMonthlyTargets";
-  let shownMonth = null;
-  const loadMonths = () => (Array.isArray(read(M_KEY, [])) ? read(M_KEY, []) : []).filter(m => m && /^\d{4}-\d{2}$/.test(m.id || ""));
-  const monthName = m => { const [y, mo] = m.split("-").map(Number); return `${MO[mo - 1]} ${y}`; };
-  const shiftMonth = (m, n) => { const [y, mo] = m.split("-").map(Number); const d = new Date(y, mo - 1 + n, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
+  function renderMonthly() { if (window.ApexTargets) ApexTargets.renderHome(); }
+  /* Kept for anything that still asks for 5.7's study totals of a month. */
   function monthActuals(m) {
     const st = D.study().filter(r => D.monthOf(r.date) === m && !r.isTest);
     const ch = D.chapters().filter(c => D.monthOf(c.date) === m);
-    const subjects = {};
-    st.forEach(r => { const s = subjects[r.subject] = subjects[r.subject] || { minutes: 0, chapters: 0 }; s.minutes += r.minutes; });
-    ch.forEach(c => { const s = subjects[c.subject] = subjects[c.subject] || { minutes: 0, chapters: 0 }; s.chapters++; });
-    return { minutes: st.reduce((s, r) => s + r.minutes, 0), sessions: st.length, chapters: ch.length, subjects };
-  }
-  async function editMonth(m) {
-    const cur = loadMonths().find(x => x.id === m) || {};
-    const subjects = D.subjectList();
-    const fields = [
-      { name: "totalHours", label: "Total study hours", type: "number", value: cur.totalHours || "", min: 0, max: 744, step: 0.5 },
-      { name: "sessions", label: "Study sessions", type: "number", value: cur.sessions || "", min: 0, max: 2000, step: 1 },
-      { name: "chapters", label: "Chapters finished", type: "number", value: cur.chapters || "", min: 0, max: 500, step: 1 }
-    ];
-    subjects.forEach((s, i) => {
-      const x = (cur.subjects || {})[s] || {};
-      fields.push({ name: `h${i}`, label: `${s}: hours`, type: "number", value: x.hours || "", min: 0, max: 744, step: 0.5 },
-                  { name: `c${i}`, label: `${s}: chapters`, type: "number", value: x.chapters || "", min: 0, max: 200, step: 1 });
-    });
-    const v = await ApexDialog.form({ title: `Targets for ${monthName(m)}`, message: "Leave a box empty for no target. Progress is counted from your Study Logs.", fields });
-    if (!v) return;
-    const pos = x => (x === "" || x === null || x === undefined || !(Number(x) > 0) ? null : Number(x));
-    const rec = { id: m, totalHours: pos(v.totalHours), sessions: pos(v.sessions), chapters: pos(v.chapters), subjects: {}, createdAt: cur.createdAt || nowIso(), updatedAt: nowIso() };
-    subjects.forEach((s, i) => { const hh = pos(v[`h${i}`]), cc = pos(v[`c${i}`]); if (hh || cc) rec.subjects[s] = { hours: hh, chapters: cc }; });
-    const list = loadMonths().filter(x => x.id !== m); list.push(rec);
-    if (!write(M_KEY, list)) { ApexDialog.notify("Could not save the targets. Nothing was changed.", "bad"); return; }
-    ApexDialog.notify(`Targets for ${monthName(m)} saved.`, "ok"); renderMonthly();
-  }
-  function renderMonthly() {
-    const box = $("homeMonthly"); if (!box) return;
-    const current = D.monthOf(D.today());
-    if (!shownMonth || shownMonth > current) shownMonth = current;
-    const m = shownMonth, tg = loadMonths().find(x => x.id === m) || null, a = monthActuals(m);
-    box.replaceChildren();
-    const head = h("div", "ht-head");
-    const left = h("div"); left.append(h("h3", "", "Monthly study targets"), h("p", "muted-small", m === current ? `${monthName(m)} · day ${new Date().getDate()} of ${D.monthDays(m)}` : `${monthName(m)} · finished month`));
-    const nav = h("div", "hm-nav");
-    const prev = b("‹", "secondary", () => { shownMonth = shiftMonth(m, -1); renderMonthly(); }); prev.setAttribute("aria-label", "Previous month");
-    const next = b("›", "secondary", () => { shownMonth = shiftMonth(m, 1); renderMonthly(); }); next.setAttribute("aria-label", "Next month"); next.disabled = m >= current;
-    nav.append(prev, next, b(tg ? "Edit targets" : "Set targets", "", () => editMonth(m)));
-    head.append(left, nav); box.appendChild(head);
-    const rows = [];
-    const row = (label, actual, target, fmtV) => rows.push({ label, actual, target, fmtV });
-    const hrs = v => `${(Math.round(v / 6) / 10).toLocaleString("en-IN")} h`;
-    row("Total study hours", a.minutes, tg && tg.totalHours ? tg.totalHours * 60 : null, hrs);
-    row("Study sessions", a.sessions, tg && tg.sessions, v => String(v));
-    row("Chapters finished", a.chapters, tg && tg.chapters, v => String(v));
-    const subjectNames = new Set(Object.keys(a.subjects).concat(Object.keys((tg && tg.subjects) || {})));
-    const subjRows = [];
-    [...subjectNames].sort().forEach(s => {
-      const act = a.subjects[s] || { minutes: 0, chapters: 0 }, t = (tg && tg.subjects && tg.subjects[s]) || {};
-      if (t.hours || act.minutes) subjRows.push({ label: `${s} · hours`, actual: act.minutes, target: t.hours ? t.hours * 60 : null, fmtV: hrs });
-      if (t.chapters || act.chapters) subjRows.push({ label: `${s} · chapters`, actual: act.chapters, target: t.chapters || null, fmtV: v => String(v) });
-    });
-    const all = rows.concat(subjRows), withTarget = all.filter(r => r.target);
-    const met = withTarget.filter(r => r.actual >= r.target).length;
-    const summary = h("p", "hm-summary");
-    summary.textContent = withTarget.length ? `${met} of ${withTarget.length} targets met · ${withTarget.length - met} remaining` : (tg ? "No targets set for this month." : "No targets set for this month. Actual study is shown below.");
-    box.appendChild(summary);
-    const grid = h("div", "hm-grid");
-    all.forEach(r => {
-      const cell = h("div", "hm-row" + (r.target && r.actual >= r.target ? " is-met" : ""));
-      const pct = r.target ? Math.min(100, Math.round(r.actual / r.target * 100)) : null;
-      const top = h("div", "hm-top"); top.append(h("span", "", r.label), h("strong", "", r.target ? `${r.fmtV(r.actual)} / ${r.fmtV(r.target)} · ${pct}%` : r.fmtV(r.actual)));
-      cell.appendChild(top);
-      if (r.target) { const bar = h("div", "ht-bar"), f = h("i"); f.style.width = pct + "%"; bar.appendChild(f); bar.setAttribute("role", "progressbar"); bar.setAttribute("aria-label", r.label); bar.setAttribute("aria-valuenow", String(pct)); bar.setAttribute("aria-valuemin", "0"); bar.setAttribute("aria-valuemax", "100"); cell.appendChild(bar); }
-      grid.appendChild(cell);
-    });
-    box.appendChild(grid);
-    if (m === current && withTarget.length) {
-      const dayN = new Date().getDate(), days = D.monthDays(m);
-      const behind = withTarget.filter(r => r.actual < r.target && r.actual / r.target < dayN / days - 0.1);
-      if (behind.length) box.appendChild(h("p", "muted-small hm-pace", `Behind pace (${Math.round(dayN / days * 100)}% of the month has passed): ${behind.map(r => r.label).join(", ")}.`));
-    }
+    return { minutes: st.reduce((s, r) => s + r.minutes, 0), sessions: st.length, chapters: ch.length };
   }
 
   /* ==================================================================
@@ -461,7 +569,7 @@
       const dash = h("div", "home-dash"); dash.id = "homeDash";
       const pinned = h("div", "pin-row"); pinned.id = "homePinned"; pinned.setAttribute("aria-label", "Pinned countdowns");
       const targets = h("section", "card ht-card"); targets.id = "homeTargets"; targets.setAttribute("aria-label", "Daily targets");
-      const monthly = h("section", "card hm-card"); monthly.id = "homeMonthly"; monthly.setAttribute("aria-label", "Monthly study targets");
+      const monthly = h("section", "card hm-card"); monthly.id = "homeMonthly"; monthly.setAttribute("aria-label", "Monthly targets");
       dash.append(pinned, targets, monthly);
       const strip = $("xpHomeStrip");
       if (strip && strip.parentNode === home) home.insertBefore(dash, strip); else home.appendChild(dash);
@@ -489,7 +597,8 @@
   });
 
   window.ApexHome = { renderAll, renderPinned, renderTargets, renderMonthly, checkReminders, notify, clockText, measure, statusOf, targetsOn, monthActuals,
-                      _editTarget: editTarget, _editMonth: editMonth, KINDS };
+                      clockPrefs, setClockStyle, clockSample, customiseClock, faceFor,
+                      _editTarget: editTarget, KINDS };
   const start = () => { build(); checkReminders(); };
   if (window.ApexBoot) ApexBoot.step("home-57", () => { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start(); });
   else if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();

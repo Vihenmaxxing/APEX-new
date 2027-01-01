@@ -130,7 +130,7 @@
       if (owned) req = apexGetTheme() === t.id ? "Owned · in use" : "Owned";
       else if (item.unlock_level) req = `Unlocks at level ${item.unlock_level}` + (prog ? ` (you are level ${prog.level})` : "");
       else if (item.unlock_milestone) { const m = prog && (prog.milestones || []).find(x => x.id === item.unlock_milestone); req = `Earned with the “${m ? m.title : "milestone"}” milestone`; }
-      else if (item.purchasable) req = `${item.price} ◆ in the Apex Store`;
+      else if (item.purchasable) req = `${window.ApexToken ? ApexToken.text(item.price) : item.price + " credits"} in the Apex Store`;
       else req = "Unlock it in the Apex Store";
       row.append(sw, h("strong", "", t.name), h("small", "", req));
       const acts = h("div", "set-theme-actions");
@@ -158,7 +158,7 @@
   }
   const GROUPS = [
     ["account", "Account & sync", "Your account, Player ID, sync status and cloud backups."],
-    ["appearance", "Appearance", "Theme, UI style and app icon on this device."],
+    ["appearance", "Appearance", "The clock, theme and the cosmetics you own. Synced to your account."],
     ["rewards", "Rewards", "Reward themes you own, and what unlocks the rest."],
     ["quotes", "Quotes", "The quotes shown on the Home screen."],
     ["alarm", "Alarm", "An alarm that only stops when you answer three maths questions."],
@@ -176,7 +176,7 @@
       const pick = id => { const i = loose.findIndex(el => el.id === id); return i >= 0 ? loose.splice(i, 1)[0] : null; };
       const content = {
         account: [pick("settingsAccount")],
-        appearance: [pick("settingsTheme"), pick("settingsRewards")],
+        appearance: [pick("settingsClock"), pick("settingsTheme"), pick("settingsRewards")],
         rewards: [(pick("settingsRewardThemes"), rewardThemesCard())],
         quotes: [pick("settingsQuotes")],
         alarm: [pick("settingsAlarm")],
