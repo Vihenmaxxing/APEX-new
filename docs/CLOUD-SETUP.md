@@ -38,9 +38,13 @@ If the `service_role` key is ever exposed, rotate it in Supabase straight away.
    This adds Apex Credits, challenges and the Apex Store. It must run after
    step 2, and it is also safe to run again.
 
-   To change prices, rewards or challenges later, edit the lists at the
-   bottom of `apex-progression.sql` and run it again. Players keep everything
-   they already earned and own.
+   **Then, in another new query, paste `supabase/apex-5.8.sql` and press Run.**
+   It holds the 5.8 challenge library and Apex Store, and must always run
+   last (after `apex-progression.sql`, every time either is re-run).
+
+   To change prices, rewards or challenges later, edit the lists in
+   `apex-5.8.sql` and run it again. Players keep everything they already
+   earned and own.
 4. Open **Authentication → Sign In / Providers → Email**. Make sure Email is
    enabled, and set **Minimum password length** to at least 8.
 5. **Email confirmation — choose one:**
