@@ -1,6 +1,9 @@
 -- =====================================================================
 -- APEX 5.6 — Progression 2.0: Apex Credits, challenges, Apex Store
 --
+-- 5.8: run apex-5.8.sql after this file. It holds the Store catalogue and
+-- the challenge library, and the 5.8 versions of several functions here.
+--
 -- Run AFTER apex-schema.sql (SQL Editor → New query → paste → Run).
 -- Safe to run again: nothing is dropped; the catalogue and challenge list
 -- are updated in place.
@@ -51,7 +54,7 @@ create index if not exists credit_ledger_user_time on public.credit_ledger (user
 
 create table if not exists public.store_items (
   id               text primary key check (id ~ '^[a-z0-9-]{2,40}$'),
-  kind             text not null check (kind in ('theme', 'style', 'icon', 'analytics')),
+  kind             text not null check (kind in ('theme', 'style', 'icon', 'analytics', 'accent', 'clock', 'font', 'badge', 'frame')),
   name             text not null,
   description      text not null,
   price            int  not null default 0 check (price >= 0),
@@ -72,13 +75,14 @@ create table if not exists public.owned_items (
 
 create table if not exists public.challenge_defs (
   id          text primary key check (id ~ '^[a-z0-9-]{2,40}$'),
-  cadence     text not null check (cadence in ('daily', 'weekly', 'milestone')),
-  domain      text not null check (domain in ('study', 'fitness', 'habits', 'tests', 'tasks')),
+  cadence     text not null check (cadence in ('daily', 'weekly', 'monthly', 'milestone')),
+  duration    text check (duration in ('short', 'medium', 'long')),
+  domain      text not null check (domain in ('study', 'fitness', 'habits', 'tests', 'tasks', 'planning', 'progress')),
   title       text not null,
   description text not null,
   metric      text not null,
   target      numeric not null check (target > 0),
-  difficulty  text not null check (difficulty in ('easy', 'medium', 'hard', 'elite')),
+  difficulty  text not null check (difficulty in ('easy', 'moderate', 'hard', 'extreme', 'legendary')),
   reward      int  not null check (reward between 1 and 500),
   unlocks     text references public.store_items (id),
   sort        int  not null default 0,
@@ -86,13 +90,15 @@ create table if not exists public.challenge_defs (
 );
 
 -- 5.7: a project created with 5.6 has the older three-area check; widen it.
+-- 5.8: the check includes the 5.8 areas, so re-running this file on a 5.8
+-- project never fails (apex-5.8.sql sets the remaining 5.8 checks).
 do $$
 begin
   if exists (select 1 from pg_constraint where conname = 'challenge_defs_domain_check' and conrelid = 'public.challenge_defs'::regclass) then
     alter table public.challenge_defs drop constraint challenge_defs_domain_check;
   end if;
   alter table public.challenge_defs add constraint challenge_defs_domain_check
-    check (domain in ('study', 'fitness', 'habits', 'tests', 'tasks'));
+    check (domain in ('study', 'fitness', 'habits', 'tests', 'tasks', 'planning', 'progress'));
 end $$;
 
 create table if not exists public.challenge_claims (
@@ -450,91 +456,12 @@ grant execute on function public.claim_starting_grant(text) to authenticated;
 grant execute on function public.purchase_item(text) to authenticated;
 
 -- ---------------------------------------------------------------------
--- 7. CATALOGUE AND CHALLENGES (edit here, then re-run this file)
--- Pace: a player who studies and trains most days earns roughly 150–250
--- credits a week, so a theme takes about a week and an analytics module
--- about two to three weeks.
+-- 7. CATALOGUE AND CHALLENGES
+-- 5.8: the Apex Store catalogue and the challenge library now live in
+-- apex-5.8.sql, with the 5.8 tiers and prices. Run apex-5.8.sql AFTER this
+-- file, every time: it also replaces the measuring, rotation and claiming
+-- functions above with their 5.8 versions.
 -- ---------------------------------------------------------------------
-insert into public.store_items (id, kind, name, description, price, purchasable, unlock_level, unlock_milestone, sort) values
-  ('theme-ocean',        'theme', 'Ocean',         'Deep navy with bright cyan accents.',                         150, true,  null, null, 10),
-  ('theme-sakura',       'theme', 'Sakura',        'Soft blossom pink on a dark plum base.',                      180, true,  null, null, 11),
-  ('theme-solar',        'theme', 'Solar',         'Warm amber and orange, like late afternoon.',                 200, true,  null, null, 12),
-  ('theme-aurora',       'theme', 'Aurora',        'Teal fading into violet, northern-lights style.',             220, true,  null, null, 13),
-  ('theme-arctic',       'theme', 'Arctic',        'Icy blues and frost white. Unlocks at level 5.',                0, false, 5,    null, 14),
-  ('theme-midnight-gold','theme', 'Midnight Gold', 'Black and gold. Unlocks at level 10.',                          0, false, 10,   null, 15),
-  ('theme-obsidian',     'theme', 'Obsidian',      'Pure black with a violet edge. Earned by studying 100 hours.',  0, false, null, 'm-study-100h', 16),
-  ('style-rounded',      'style', 'Soft corners',  'Rounder cards and buttons throughout APEX.',                  120, true,  null, null, 20),
-  ('style-compact',      'style', 'Compact',       'Tighter spacing so more fits on screen.',                     120, true,  null, null, 21),
-  ('style-glass',        'style', 'Frosted glass', 'Translucent cards with a soft blur.',                         250, true,  null, null, 22),
-  ('icon-ember',         'icon',  'Ember icon',    'A red-orange APEX icon.',                                     100, true,  null, null, 30),
-  ('icon-glacier',       'icon',  'Glacier icon',  'An icy blue APEX icon.',                                      100, true,  null, null, 31),
-  ('icon-mono',          'icon',  'Mono icon',     'A black-and-white APEX icon.',                                150, true,  null, null, 32),
-  ('icon-gold',          'icon',  'Gold icon',     'A gold APEX icon. Unlocks at level 15.',                        0, false, 15,   null, 33),
-  ('analytics-training-load', 'analytics', 'Training load & consistency', 'Weekly training days, streaks, rest balance and a load-change warning built from your workouts. Also earned by training on 30 different days.', 450, true, null, 'm-fit-days-30', 40),
-  ('analytics-strength', 'analytics', 'Strength progress', 'Per-exercise volume and best-set trends and your personal records. Also earned with 50 strength sessions.', 400, true, null, 'm-strength-50', 41),
-  ('analytics-endurance','analytics', 'Endurance insights', 'Weekly distance, pace trend and best efforts for runs and rides. Also earned by running 100 km.', 400, true, null, 'm-run-100', 42),
-  ('analytics-football', 'analytics', 'Football insights', 'Minutes and ratings by position over time, and match versus training. Also earned with 1,000 football minutes.', 400, true, null, 'm-football-1000', 43),
-  ('analytics-study',    'analytics', 'Study insights', 'Study-type mix per subject, best days of the week and a consistency score. Also earned by studying 50 hours.', 450, true, null, 'm-study-50h', 44)
-on conflict (id) do update set kind = excluded.kind, name = excluded.name, description = excluded.description,
-  price = excluded.price, purchasable = excluded.purchasable, unlock_level = excluded.unlock_level,
-  unlock_milestone = excluded.unlock_milestone, sort = excluded.sort, active = true;
-
-insert into public.challenge_defs (id, cadence, domain, title, description, metric, target, difficulty, reward, unlocks, sort) values
-  -- daily: one study, one fitness, one habits challenge each day
-  ('d-study-60',      'daily', 'study',   'Hour of focus',        'Study for 60 minutes today.',                         'study_minutes', 60,  'easy',   5, null, 1),
-  ('d-study-120',     'daily', 'study',   'Two-hour block',       'Study for 2 hours today.',                            'study_minutes', 120, 'medium', 10, null, 2),
-  ('d-study-180',     'daily', 'study',   'Deep work',            'Study for 3 hours today.',                            'study_minutes', 180, 'hard',   15, null, 3),
-  ('d-paper-1',       'daily', 'study',   'Paper day',            'Log a Paper Solving session today.',                  'paper_sessions', 1, 'medium', 10, null, 4),
-  ('d-revision-1',    'daily', 'study',   'Look back',            'Log a Revision session today.',                       'revision_sessions', 1, 'easy', 5, null, 5),
-  ('d-subjects-2',    'daily', 'study',   'Mix it up',            'Study two different subjects today.',                 'study_subjects', 2, 'medium', 10, null, 6),
-  ('d-fit-1',         'daily', 'fitness', 'Move today',           'Log any workout today.',                              'workouts', 1, 'easy', 5, null, 1),
-  ('d-fit-log',       'daily', 'fitness', 'Train or recover',     'Log a workout or a planned rest day today.',          'training_days', 1, 'easy', 5, null, 2),
-  ('d-run-3',         'daily', 'fitness', 'Three kilometres',     'Run at least 3 km today.',                            'run_km', 3, 'medium', 10, null, 3),
-  ('d-football-45',   'daily', 'fitness', 'On the pitch',         'Play 45 minutes of football today.',                  'football_minutes', 45, 'medium', 10, null, 4),
-  ('d-habit-1',       'daily', 'habits',  'Keep the chain',       'Complete one habit today.',                           'habit_checkins', 1, 'easy', 5, null, 1),
-  ('d-habit-3',       'daily', 'habits',  'Full routine',         'Complete three habit check-ins today.',               'habit_checkins', 3, 'medium', 10, null, 2),
-  -- weekly: one per area each week; consistency over volume
-  ('w-study-10h',     'weekly', 'study',   'Ten-hour week',       'Study 10 hours this week.',                           'study_minutes', 600, 'medium', 40, null, 1),
-  ('w-study-days-5',  'weekly', 'study',   'Five-day streak',     'Study on 5 different days this week.',                'study_days', 5, 'medium', 40, null, 2),
-  ('w-study-20h',     'weekly', 'study',   'Twenty-hour week',    'Study 20 hours this week.',                           'study_minutes', 1200, 'hard', 60, null, 3),
-  ('w-paper-3',       'weekly', 'study',   'Exam conditions',     'Log 3 Paper Solving sessions this week.',             'paper_sessions', 3, 'hard', 60, null, 4),
-  ('w-revision-3',    'weekly', 'study',   'Revision rhythm',     'Log 3 Revision sessions this week.',                  'revision_sessions', 3, 'medium', 40, null, 5),
-  ('w-fit-days-3',    'weekly', 'fitness', 'Three training days', 'Train on 3 different days this week.',                'active_days', 3, 'medium', 40, null, 1),
-  ('w-fit-days-4',    'weekly', 'fitness', 'Four training days',  'Train on 4 different days this week, with rest in between.', 'active_days', 4, 'hard', 60, null, 2),
-  ('w-rest-1',        'weekly', 'fitness', 'Recovery counts',     'Log at least one planned rest day this week.',        'rest_days', 1, 'easy', 20, null, 3),
-  ('w-run-12',        'weekly', 'fitness', 'Twelve kilometres',   'Run 12 km in total this week.',                       'run_km', 12, 'hard', 60, null, 4),
-  ('w-habit-days-5',  'weekly', 'habits',  'Steady habits',       'Complete habits on 5 different days this week.',      'habit_days', 5, 'medium', 40, null, 1),
-  -- milestones: lifetime, claimed once
-  ('m-study-10h',     'milestone', 'study',   'First ten hours',      'Study 10 hours in total.',                 'study_minutes', 600,   'easy',   30,  null, 1),
-  ('m-study-50h',     'milestone', 'study',   'Fifty hours',          'Study 50 hours in total.',                 'study_minutes', 3000,  'hard',   100, 'analytics-study', 2),
-  ('m-study-100h',    'milestone', 'study',   'Century',              'Study 100 hours in total.',                'study_minutes', 6000,  'elite',  200, 'theme-obsidian', 3),
-  ('m-study-250h',    'milestone', 'study',   'Two hundred fifty',    'Study 250 hours in total.',                'study_minutes', 15000, 'elite',  300, null, 4),
-  ('m-study-days-30', 'milestone', 'study',   'Thirty study days',    'Study on 30 different days.',              'study_days', 30,      'medium', 80,  null, 5),
-  ('m-paper-10',      'milestone', 'study',   'Ten papers',           'Log 10 Paper Solving sessions.',           'paper_sessions', 10,  'medium', 60,  null, 6),
-  ('m-paper-50',      'milestone', 'study',   'Fifty papers',         'Log 50 Paper Solving sessions.',           'paper_sessions', 50,  'hard',   150, null, 7),
-  ('m-fit-days-10',   'milestone', 'fitness', 'Ten training days',    'Train on 10 different days.',              'active_days', 10,     'medium', 50,  null, 1),
-  ('m-fit-days-30',   'milestone', 'fitness', 'Thirty training days', 'Train on 30 different days.',              'active_days', 30,     'hard',   120, 'analytics-training-load', 2),
-  ('m-strength-50',   'milestone', 'fitness', 'Fifty sessions',       'Log 50 strength sessions.',                'strength_sessions', 50, 'hard', 120, 'analytics-strength', 3),
-  ('m-run-100',       'milestone', 'fitness', 'Hundred kilometres',   'Run 100 km in total.',                     'run_km', 100,          'hard',   120, 'analytics-endurance', 4),
-  ('m-football-1000', 'milestone', 'fitness', 'A thousand minutes',   'Play 1,000 minutes of football.',          'football_minutes', 1000, 'hard', 120, 'analytics-football', 5),
-  ('m-rest-10',       'milestone', 'fitness', 'Smart recovery',       'Log 10 planned rest days.',                'rest_days', 10,        'easy',   40,  null, 6),
-  ('m-habit-100',     'milestone', 'habits',  'Hundred check-ins',    'Complete 100 habit check-ins.',            'habit_checkins', 100,  'medium', 80,  null, 1),
-  -- 5.7: tests and tasks. Tests are weekly (not a daily activity).
-  ('d-tasks-3',      'daily',     'tasks', 'Clear three',          'Tick off 3 tasks today.',                         'tasks_done', 3,  'easy',   5,  null, 1),
-  ('d-tasks-5',      'daily',     'tasks', 'Productive day',       'Tick off 5 tasks today.',                         'tasks_done', 5,  'medium', 10, null, 2),
-  -- weekly: one tests and one tasks challenge each week
-  ('w-tests-1',      'weekly',    'tests', 'Test yourself',        'Record at least one test this week.',             'tests_logged', 1, 'easy',  20, null, 1),
-  ('w-tests-2',      'weekly',    'tests', 'Two papers',           'Record 2 tests this week.',                       'tests_logged', 2, 'medium', 35, null, 2),
-  ('w-tests-subj-2', 'weekly',    'tests', 'Spread the checks',    'Record tests in 2 different subjects this week.', 'test_subjects', 2, 'medium', 35, null, 3),
-  ('w-tasks-15',     'weekly',    'tasks', 'Fifteen done',         'Tick off 15 tasks this week.',                    'tasks_done', 15, 'medium', 30, null, 1),
-  ('w-task-days-5',  'weekly',    'tasks', 'Five busy days',       'Tick off tasks on 5 different days this week.',   'task_days', 5,   'medium', 30, null, 2),
-  -- milestones
-  ('m-tests-10',     'milestone', 'tests', 'Ten tests',            'Record 10 tests.',                                'tests_logged', 10, 'medium', 60,  null, 1),
-  ('m-tests-50',     'milestone', 'tests', 'Fifty tests',          'Record 50 tests.',                                'tests_logged', 50, 'hard',   150, null, 2),
-  ('m-tasks-100',    'milestone', 'tasks', 'Hundred tasks',        'Tick off 100 tasks.',                             'tasks_done', 100,  'medium', 60,  null, 1)
-on conflict (id) do update set cadence = excluded.cadence, domain = excluded.domain, title = excluded.title,
-  description = excluded.description, metric = excluded.metric, target = excluded.target, difficulty = excluded.difficulty,
-  reward = excluded.reward, unlocks = excluded.unlocks, sort = excluded.sort, active = true;
 
 -- Make the API notice replaced functions straight away.
 notify pgrst, 'reload schema';
